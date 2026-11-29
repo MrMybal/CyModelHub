@@ -29,7 +29,7 @@
     "scopes": ["user"],
     "default_scope": "user",
     "default_dir": {
-      "user": "{programs}/CyModelHub-CyInstaller"
+      "user": "{programs}/{app.name}"
     },
     "allow_custom_dir": true
   },

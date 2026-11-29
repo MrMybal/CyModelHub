@@ -5,6 +5,8 @@
 ## [0.1.4] - 2026-11-28
 <!-- cyinstaller: severity=recommended -->
 
+- Packaging correction (2026-11-29): propose the real CyModelHub folder name under the same per-user parent, keep custom destinations available, and document controlled relocation. Application version and binaries are unchanged.
+
 - Refresh CyInstaller from its verified official release and use explicit GitHub/HTTPS/SHA-256 update trust without signing keys.
 - Ship Windows x64 offline/web installers and autonomous portable archives.
 - Build and test Linux x64 under Ubuntu 24.04 WSL; ship .run, .deb and portable distributions, without a publisher APT repository.

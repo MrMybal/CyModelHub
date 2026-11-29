@@ -4,6 +4,10 @@
 
 ## 0.1.4 — Windows, Linux and portable releases
 
+Packaging correction (2026-11-29): the proposed per-user folder is now `CyModelHub`,
+with the same parent and a custom folder still allowed. Application binaries and version
+are unchanged. Existing installations stay in place; see the [controlled relocation procedure](README.md#install-on-windows).
+
 - CyInstaller 0.1.0 refreshed from the official release at `410d520`; engine archive SHA-256 values are pinned in `.cyinstaller/engine.json`.
 - Explicit GitHub update mode: HTTPS and SHA-256, without an application signing key or cryptographic release signature.
 - Windows x64 offline/web setups and autonomous portable ZIP; Linux x64 .run, .deb, web setup and portable ZIP.
@@ -17,7 +21,7 @@ For installed Ed25519 copies, first use the standard uninstaller while retaining
 ## 0.1.3 — CyInstaller (unreleased internal build)
 
 - Windows x64 setup and signed updates through CyInstaller.
-- The first migration uses a separate installation folder and keeps the catalogue and preferences.
+- The original default folder had an incorrect installer suffix, corrected by the 0.1.4 packaging revision; catalogue and preferences are retained.
 - Windows integrated title bar and MCP access controls in Settings.
 
 ## 0.1.2 — Windows sign-in

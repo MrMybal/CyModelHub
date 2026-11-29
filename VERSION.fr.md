@@ -4,6 +4,11 @@
 
 ## 0.1.4 — Windows, Linux et distributions portables
 
+Correction du paquetage (29 novembre 2026) : le dossier personnel proposé est désormais
+`CyModelHub`, avec le même parent et le choix d’un dossier personnalisé. Binaires et version
+applicative inchangés. Les installations existantes restent en place ; consultez la
+[procédure de déplacement contrôlé](README.fr.md#installer-sous-windows).
+
 - CyInstaller 0.1.0 actualisé depuis la release officielle à `410d520` ; empreintes des moteurs épinglées dans `.cyinstaller/engine.json`.
 - Mode GitHub explicite : HTTPS et SHA-256, sans clé applicative ni signature cryptographique de la release.
 - Setups Windows x64 hors ligne/web et ZIP portable autonome ; Linux x64 .run, .deb, setup web et ZIP portable.
@@ -17,7 +22,7 @@ Pour une copie Ed25519 installée, utilisez d’abord la désinstallation standa
 ## 0.1.3 — CyInstaller (version interne non publiée)
 
 - Installation Windows x64 et mises à jour signées via CyInstaller.
-- Le premier passage utilise un dossier d’installation séparé et conserve le catalogue et les réglages.
+- Le dossier proposé à l’origine portait un suffixe d’installeur incorrect, corrigé par le repaquetage 0.1.4 ; catalogue et réglages sont conservés.
 - Barre de titre Windows intégrée et réglages d’accès MCP.
 
 ## 0.1.2 — Démarrage à l’ouverture de session Windows

@@ -179,12 +179,31 @@ déposez le fichier à côté des autres : il apparaît dans **Réglages → Lan
 
 Téléchargez le setup Windows x64 hors ligne de la [dernière version](https://github.com/MrMybal/CyModelHub/releases/latest).
 
-Pour passer d’Inno Setup ou d’une version portable à CyInstaller, attendez la fin des tâches,
-quittez CyModelHub depuis la zone de notification, puis lancez le nouveau setup dans son
-dossier par défaut. Sauvegardez `%LOCALAPPDATA%\CyModelHub` ainsi que tout dossier de données
-personnalisé. Ouvrez la nouvelle installation et vérifiez le catalogue avant de retirer
-les anciens fichiers de programme. Conservez le dossier de données partagé. Si vous
-utilisiez `--data`, indiquez le même dossier au premier lancement.
+Le dossier personnel proposé est `%LOCALAPPDATA%\Programs\CyModelHub` sous Windows
+et `~/.local/opt/CyModelHub` pour le .run Linux. Le setup permet de choisir un autre
+dossier accessible en écriture. Le paquet Debian conserve son chemin géré `/opt/com.cyberalien.cymodelhub`.
+
+Pour une ancienne installation Inno Setup, terminez les tâches, quittez l’application
+et arrêtez son service. Sauvegardez `%LOCALAPPDATA%\CyModelHub` et tout dossier `--data`
+personnalisé hors du dossier du programme. Si la destination choisie est occupée,
+utilisez la désinstallation vérifiée de l’ancienne installation en conservant les données,
+puis vérifiez que la destination est disponible avant le setup hors ligne. Ne supprimez
+pas de fichiers utilisateur non identifiés pour la libérer. Réutilisez le même dossier
+de données et vérifiez le catalogue après installation.
+
+Une installation gérée dans `CyModelHub-CyInstaller` conserve son emplacement ;
+les mises à jour ne la déplacent pas et le repaquetage de la même 0.1.4 ne déclenche pas
+de montée de version automatique. Pour changer son emplacement, désactivez le lancement
+à l’ouverture de session Windows, terminez les tâches, quittez l’application, lancez
+`CyModelHubCli stop-for-update` fourni avec elle et sauvegardez les données hors des deux
+dossiers de programme. Notez le canal de mise à jour et tout argument `--data`.
+Utilisez la désinstallation standard CyInstaller **sans option clean/purge**, puis le
+setup corrigé dans le dossier `CyModelHub` disponible ou une destination personnalisée.
+Réutilisez les mêmes données, rétablissez le canal via les réglages CyInstaller,
+vérifiez catalogue et préférences, puis réactivez le lancement à l’ouverture de session
+si souhaité. Conservez le périmètre personnel, l’identité et le mode de confiance GitHub.
+Ne renommez pas un dossier installé et ne modifiez pas ses reçus ou son registre.
+Les copies portables gérées conservent leur déplacement pris en charge distinct.
 
 Pour les versions suivantes, ouvrez **Réglages → Mises à jour de l’application → Vérifier
 les mises à jour**. CyInstaller affiche les notes, vérifie les téléchargements HTTPS par SHA-256, puis relance

@@ -79,6 +79,13 @@ The official CyInstaller 0.1.0 engines and SHA-256 values are pinned in
 ./scripts/build_installer.ps1 -SkipBuild
 ```
 
+Le dossier personnel proposé est `{programs}/{app.name}` (`CyModelHub`) ; le choix d’un autre
+dossier reste autorisé. Pour un repaquetage, réutilisez les exécutables validés avec `-SkipBuild`
+ou un payload extrait vérifié et `cyinstall release --app-dir`, sans recompiler l’application.
+The proposed user folder is `{programs}/{app.name}` (`CyModelHub`); custom locations remain
+allowed. Repackage with validated executables using `-SkipBuild`, or an extracted verified
+payload and `cyinstall release --app-dir`, without rebuilding the application.
+
 `-Engine` peut désigner une autre CLI de confiance avec son interface correspondante.
 `-Engine` can select another trusted CLI with its matching UI beside it.
 Le mode `signing.mode = github` utilise HTTPS et SHA-256 sans clé ni signature de release.

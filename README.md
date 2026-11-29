@@ -168,12 +168,29 @@ file next to the others: it appears in **Settings → Language**.
 
 Download the Windows x64 offline setup from the [latest release](https://github.com/MrMybal/CyModelHub/releases/latest).
 
-For the first upgrade from Inno Setup or a portable build, let running jobs finish, quit
-CyModelHub from the notification area, and run the CyInstaller setup into its new
-default folder. Keep a backup of `%LOCALAPPDATA%\CyModelHub` and any custom data folder.
-Open the new installation and verify your catalogue before removing the old application
-files. Keep the shared data folder. If you used `--data`, launch the new copy with
-the same folder.
+The proposed per-user folder is `%LOCALAPPDATA%\Programs\CyModelHub` on Windows
+and `~/.local/opt/CyModelHub` for the Linux .run. You can choose another writable
+folder in setup. The Debian package keeps its package-managed `/opt/com.cyberalien.cymodelhub` path.
+
+For an older Inno Setup installation, finish jobs, quit the app and stop its service.
+Back up `%LOCALAPPDATA%\CyModelHub` and any custom `--data` folder outside the
+program folder. If the chosen destination is occupied, use the old installation's
+verified uninstaller with data retained and confirm the destination is available
+before running the offline setup. Never remove unidentified user files to clear it.
+Reuse the same data folder and verify the catalogue after installation.
+
+An existing managed installation in `CyModelHub-CyInstaller` stays in that folder;
+updates do not relocate it, and repackaging the same 0.1.4 does not trigger an automatic
+version upgrade. To change its location, turn off Windows sign-in launch, finish jobs,
+quit the app, run the bundled `CyModelHubCli stop-for-update`, and back up the data
+outside both program folders. Record the update channel and any `--data` argument.
+Use the standard CyInstaller uninstaller **without clean/purge options**, then run
+the corrected offline setup into the available `CyModelHub` folder or a custom
+destination. Reuse the same data, restore the update channel through CyInstaller
+Settings, verify the catalogue and preferences, then re-enable sign-in launch if wanted.
+Keep the same user scope, application identity and GitHub trust mode. Do not rename an
+installed folder or edit its receipts/registry. Managed portable copies retain their
+separate supported move behavior.
 
 For subsequent releases, open **Settings → Application updates → Check for updates**.
 CyInstaller shows the release notes, checks HTTPS downloads against SHA-256 and restarts CyModelHub.
