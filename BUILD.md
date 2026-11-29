@@ -1,15 +1,22 @@
 # Compiler CyModelHub / Build CyModelHub
 
 Git, CMake 3.24 ou plus récent et un compilateur C++20 sont nécessaires ; Python 3 pour
-quatre des tests et les scripts. CMake récupère les versions épinglées de CyMCPSDK, de
+les tests d’intégration et les scripts. CMake récupère les versions épinglées de CyMCPSDK, de
 CyUI et de SDL3.
 
-Git, CMake 3.24 or newer and a C++20 compiler are required; Python 3 for four of the tests
+Git, CMake 3.24 or newer and a C++20 compiler are required; Python 3 for the integration tests
 and the scripts. CMake fetches the pinned versions of CyMCPSDK, CyUI and SDL3.
 
 Pour compiler sans réseau, indiquez des copies locales / To build offline, point at local
 checkouts: `-DFETCHCONTENT_SOURCE_DIR_CYMCPSDK=...`, `-DFETCHCONTENT_SOURCE_DIR_CYUI=...`,
 `-DFETCHCONTENT_SOURCE_DIR_SDL3=...`.
+
+La compilation depuis les sources épinglées de CyMCPSDK 0.7.2 applique le correctif
+MCP dans `cmake/CyMCPSDK-0.7.2-local-mcp.patch`. Pour un export local du SDK
+0.7.2, appliquez le même correctif dans la copie avant de la passer à CMake.
+When CMake fetches the pinned CyMCPSDK 0.7.2 sources, it applies the MCP patch
+in `cmake/CyMCPSDK-0.7.2-local-mcp.patch`. Apply the same patch to a local
+0.7.2 source export before passing it to CMake.
 
 | Option | Défaut / Default | |
 | --- | --- | --- |
@@ -28,11 +35,14 @@ nlohmann/json in `third_party`).
 ### Windows
 
 Visual Studio 2022 avec les outils C++ et le SDK Windows. Le script trouve Visual Studio, son
-CMake et son Ninja, et utilise les dépôts voisins (`../CyMCPSDK`, `../CyUI` ou
-`../CyImgui_Interface`) s'ils existent.
+CMake et son Ninja. Il utilise les copies voisines de CyMCPSDK et SDL3 quand elles
+sont disponibles. Pour CyUI, il utilise la révision CMake épinglée `1e9ed1f`
+(1.3.0). Pour un build hors ligne, indiquez une copie de cette révision avec `-CyUIRoot`.
 
 Visual Studio 2022 with the C++ tools and the Windows SDK. The script finds Visual Studio,
-its CMake and its Ninja, and uses sibling checkouts when they exist.
+its CMake and its Ninja. It uses sibling CyMCPSDK and SDL3 checkouts when available.
+For CyUI, it uses the CMake pin `1e9ed1f` (1.3.0). For an offline build,
+pass a local copy of that revision with `-CyUIRoot`.
 
 ```powershell
 ./scripts/build.ps1            # build/release, puis les tests / then the tests
@@ -52,17 +62,41 @@ $cyModelHubCMake = Join-Path $cyModelHubVS 'Common7\IDE\CommonExtensions\Microso
 Lancez `stage/CyModelHub.exe` et ouvrez le manuel avec **F1**.
 Run `stage/CyModelHub.exe` and press **F1** to open the manual.
 
-Pour produire l’installateur Windows x64 localement, installez Inno Setup 6.7 puis lancez
-`./scripts/build_installer.ps1`. L’option `-Compiler` permet d’indiquer le chemin d’`ISCC.exe`.
+Le lecteur et ses ressources sont fournis dans `stage/Documentation/`.
+The reader and its assets ship together in `stage/Documentation/`.
+[Ouvrir le manuel](Documentation/Documentation.html#/fr/overview) ·
+[Open the manual](Documentation/Documentation.html#/en/overview) ·
+[Build the manual](.CyDocBuild/README.md)
 
-To build the Windows x64 installer locally, install Inno Setup 6.7 and run
-`./scripts/build_installer.ps1`. Use `-Compiler` to specify the path to `ISCC.exe`.
+Les moteurs CyInstaller 0.1.0 officiels et leurs SHA-256 sont épinglés dans
+`.cyinstaller/engine.json`. Téléchargez et vérifiez avant de les exécuter :
+The official CyInstaller 0.1.0 engines and SHA-256 values are pinned in
+`.cyinstaller/engine.json`. Download and verify before execution:
 
-L’installateur est créé dans `dist/`. Pour que l’application le détecte sur GitHub,
-attachez `CyModelHub-X.Y.Z-windows-x64-setup.exe` à la release `vX.Y.Z`.
+```powershell
+./scripts/fetch_cyinstaller.ps1 -Platform win-x64
+./scripts/fetch_cyinstaller.ps1 -Platform linux-x64
+./scripts/build_installer.ps1 -SkipBuild
+```
 
-The installer is written to `dist/`. For the app to find it on GitHub, attach
-`CyModelHub-X.Y.Z-windows-x64-setup.exe` to release `vX.Y.Z`.
+`-Engine` peut désigner une autre CLI de confiance avec son interface correspondante.
+`-Engine` can select another trusted CLI with its matching UI beside it.
+Le mode `signing.mode = github` utilise HTTPS et SHA-256 sans clé ni signature de release.
+`signing.mode = github` uses HTTPS and SHA-256 without a key or release signature.
+Ne fournissez aucun `--key`. Le passage depuis une copie interne Ed25519 nécessite le
+setup hors ligne de confiance, dans un dossier vide distinct, avec conservation du dossier
+de données ; une mise à jour ordinaire refuse cette baisse de confiance.
+For an installed Ed25519 copy, first run the standard uninstaller with data retained to retire
+its registration. Do not edit trust files by hand.
+Pour une copie Ed25519 installée, désinstallez d’abord en mode standard en gardant les données
+pour retirer son enregistrement. Ne modifiez pas les fichiers de confiance.
+Do not supply `--key`. Internal Ed25519 copies need a trusted offline setup into a separate
+empty directory, retaining their data folder; an ordinary update refuses that trust downgrade.
+
+`dist/vX.Y.Z` contient les setups Windows hors ligne/web, ZIP portable complet,
+payloads normal/portable, moteur, manifeste, `update.json` et `SHA256SUMS.txt`.
+`dist/vX.Y.Z` contains Windows offline/web setups, complete portable ZIP,
+normal/portable payloads, engine, application manifest, `update.json` and `SHA256SUMS.txt`.
 
 Ou à la main / Or by hand:
 
@@ -78,8 +112,12 @@ Built and tested with MSVC 19.40 on Windows 10 x64.
 
 ### Linux
 
-Non compilé à ce jour : ces commandes suivent celles des projets voisins.
-Not built yet: these commands follow those of the sibling projects.
+Compilé et testé sous Ubuntu 24.04 x64 via WSL, avec GCC 13.3 et CMake 3.28.
+Les captures graphiques sont vérifiées sous Xvfb ; autres distributions non vérifiées.
+Built and tested on Ubuntu 24.04 x64 under WSL, with GCC 13.3 and CMake 3.28.
+Desktop captures are checked under Xvfb; other distributions are unverified.
+The local 0.1.4 Linux build reuses the compatible SDL 3.4.16 static build supplied by the
+local CyInstaller build, through `SDL3_DIR`. The Windows build uses the pinned SDL source.
 
 ```bash
 sudo apt-get install build-essential ninja-build libcurl4-openssl-dev libx11-dev libxext-dev libxrandr-dev \
@@ -90,6 +128,38 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure --no-tests=error
 cmake --install build --component Hub --prefix stage
 ```
+
+Le moteur Linux et son interface doivent provenir de l’archive vérifiée ci-dessus.
+Sous WSL, utilisez un dossier de compilation Linux, jamais le build Windows :
+The Linux CLI and UI must come from the verified archive above. Under WSL use
+a Linux build directory, never the Windows build:
+
+```bash
+unzip build/release-tools/cyinstaller/cyinstall-linux-x64.zip -d /tmp/cymodelhub-cyinstaller
+chmod +x /tmp/cymodelhub-cyinstaller/cyinstall /tmp/cymodelhub-cyinstaller/cyinstall-ui
+bash scripts/build_installer.sh /path/to/linux-build /tmp/cymodelhub-cyinstaller/cyinstall
+```
+
+Le script crée `dist/vX.Y.Z-linux` avec .run hors ligne/web, .deb, ZIP portable complet,
+payloads et métadonnées. Le .deb déclare ses dépendances natives ; aucun dépôt APT éditeur
+n’est ajouté. Les mises à jour Debian installent le fichier GitHub vérifié via APT.
+The script creates `dist/vX.Y.Z-linux` with offline/web .run, .deb, complete portable ZIP,
+payloads and metadata. The .deb declares native dependencies and adds no publisher APT
+repository. Debian updates install the verified GitHub asset through APT.
+
+Après les deux plateformes, fusionnez leurs fichiers dans un dossier vide :
+After both platforms, merge their assets into an empty directory:
+
+```powershell
+python scripts/merge_releases.py dist/vX.Y.Z dist/vX.Y.Z-linux --out dist/vX.Y.Z-release
+```
+
+Le manifeste applicatif doit être identique. Le script vérifie tailles et SHA-256, fusionne
+les plateformes de `update.json` et recalcule `SHA256SUMS.txt` (mode GitHub seulement).
+Publiez tous les fichiers ensemble, sans les journaux ni rapports de contrôle.
+The application manifests must be identical. The script verifies sizes and SHA-256, merges
+the `update.json` platforms and regenerates `SHA256SUMS.txt` (GitHub mode only).
+Publish all files together, without logs or validation reports.
 
 ### macOS
 

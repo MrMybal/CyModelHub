@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Windows build helper: finds Visual Studio 2022 (CMake and Ninja included), configures, builds
-# and runs the tests. Sibling checkouts of CyMCPSDK, CyUI and SDL3 are used when present, so the
-# build needs no network access.
+# and runs the tests. Sibling checkouts of CyMCPSDK and SDL3 support offline builds.
+# CyUI uses the CMake pin by default. Pass -CyUIRoot to use a local copy of the pinned source.
 #
 #   ./scripts/build.ps1                 # service, client, CLI, MCP relay, application, tests
 #   ./scripts/build.ps1 -NoApp          # everything but the desktop application
@@ -47,8 +47,10 @@ if ($NoApp) {
     $arguments += '-DCYMODELHUB_BUILD_APP=OFF'
 } else {
     $arguments += '-DCYMODELHUB_BUILD_APP=ON'
-    $cyui = Resolve-Checkout $CyUIRoot @('CyUI', 'CyImgui_Interface')
-    if ($cyui) { $arguments += "-DFETCHCONTENT_SOURCE_DIR_CYUI=$($cyui -replace '\\', '/')" }
+    $cyui = if ($CyUIRoot) { (Resolve-Path -LiteralPath $CyUIRoot).Path } else { '' }
+    # Clear the previous source override and let CyUI resolve its bundled ImGui again.
+    $arguments += '-UCYUI_IMGUI_DIR'
+    $arguments += "-DFETCHCONTENT_SOURCE_DIR_CYUI=$($cyui -replace '\\', '/')"
     $sdl = Resolve-Checkout $SDLRoot @('SDL', 'CyMCPHub\.deps\SDL3')
     if ($sdl) { $arguments += "-DFETCHCONTENT_SOURCE_DIR_SDL3=$($sdl -replace '\\', '/')" }
 }

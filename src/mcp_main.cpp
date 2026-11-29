@@ -7,6 +7,7 @@
 #include <cymodelhub/client.hpp>
 
 #include "platform.hpp"
+#include "mcp_access.hpp"
 #include <cymcp/mcp.hpp>
 #include <iostream>
 #ifdef _WIN32
@@ -44,13 +45,23 @@ int run(const std::vector<std::string>& arguments) {
     for (const auto& operation : catalogue.at("operations")) {
         cymcp::Operation tool;
         tool.name = operation.at("name").get<std::string>();
+        if (!modelhub::mcp_exposes_operation(tool.name)) continue;
         tool.description = operation.value("description", std::string());
         tool.input_schema = operation.at("inputSchema");
         tool.output_schema = operation.value("outputSchema", cymcp::Json::object());
         if (const auto hints = operation.find("annotations"); hints != operation.end() && hints->is_object())
             tool.read_only = hints->value("readOnlyHint", false);
-        tool.handler = [&client, name = tool.name](const cymcp::Json& args, const cymcp::CallContext&) {
+        tool.handler = [&client, name = tool.name, read_only = tool.read_only](const cymcp::Json& args,
+                                                                             const cymcp::CallContext&) {
             try {
+                if (!read_only) {
+                    try {
+                        if (client.invoke("mcp_access_get").value("readOnly", false))
+                            throw cymcp::Error("AccessDenied", "The MCP profile allows read-only operations");
+                    } catch (const cymodelhub::Error& error) {
+                        if (error.code != "UnknownOperation") throw;
+                    }
+                }
                 return client.invoke(name, args);
             } catch (const cymodelhub::Error& error) {
                 throw cymcp::Error(error.code, error.what());

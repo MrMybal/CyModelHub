@@ -5,7 +5,9 @@ description: Edit classification, compare duplicate files, and use registered fo
 section: Catalogue
 parent: library
 order: 20
-revision: 1
+previous: library#search
+next: install#download
+revision: 2
 # SPDX-License-Identifier: GPL-3.0-only
 ---
 
@@ -40,3 +42,7 @@ Choose **Link into a folder…** to make the model visible to another applicatio
 a second copy. A hard link requires a file on the same filesystem. A symbolic link can
 span drives if the operating system permits it. Register the destination folder in
 [Locations](doc:library#locations) before moving, linking or downloading into it.
+
+After you move a model, select its catalogue entry and check the new path under
+**File**. After you create a link, confirm that the other application can open
+the model from the linked folder.

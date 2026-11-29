@@ -1,0 +1,77 @@
+{
+  "$schema": "https://raw.githubusercontent.com/MrMybal/CyInstaller/main/schema/cyinstaller.schema.json",
+  "schema_version": 1,
+  "app": {
+    "id": "com.cyberalien.cymodelhub",
+    "name": "CyModelHub",
+    "publisher": "Cyberalien",
+    "description": {
+      "en": "Shared local catalogue for installed AI models",
+      "fr": "Catalogue local partagé des modèles d’IA installés"
+    },
+    "icon": "cymodelhub.ico",
+    "license": "LICENSE"
+  },
+  "source": {
+    "github": "MrMybal/CyModelHub"
+  },
+  "platforms": {
+    "windows": {
+      "archs": ["x64"],
+      "main_executable": "CyModelHub.exe"
+    },
+    "linux": {
+      "archs": ["x64"],
+      "main_executable": "CyModelHub"
+    }
+  },
+  "install": {
+    "scopes": ["user"],
+    "default_scope": "user",
+    "default_dir": {
+      "user": "{programs}/CyModelHub-CyInstaller"
+    },
+    "allow_custom_dir": true
+  },
+  "paths": {
+    "data": "{localappdata}/cymodelhub"
+  },
+  "integration": {
+    "shortcuts": [
+      {
+        "location": "start_menu",
+        "name": "{app.name}",
+        "target": "{install_dir}/{app.main_executable}",
+        "icon": "{install_dir}/assets/branding/cymodelhub-icon.png"
+      }
+    ]
+  },
+  "update": {
+    "channels": ["stable", "beta"],
+    "default_channel": "stable",
+    "check_interval_hours": 24,
+    "auto_download": false,
+    "confirm_startup": true
+  },
+  "signing": {
+    "mode": "github"
+  },
+  "portable": {
+    "windows": true,
+    "linux": true,
+    "config": "UserData/data",
+    "data": "UserData/data",
+    "cache": "UserData/cache",
+    "logs": "UserData/logs"
+  },
+  "linux_packages": {
+    "run": true,
+    "deb": {
+      "enabled": true,
+      "package": "cymodelhub",
+      "maintainer": "Cyberalien <9800352+MrMybal@users.noreply.github.com>",
+      "depends": "libc6 (>= 2.39), libstdc++6 (>= 13), libgcc-s1, libcurl4t64, libx11-6",
+      "section": "utils"
+    }
+  }
+}

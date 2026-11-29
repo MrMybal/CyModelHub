@@ -13,6 +13,11 @@ if (!['build', 'check'].includes(command)) {
   throw new Error('Usage: node .CyDocBuild/build.mjs [CyDoc directory] [build|check]');
 }
 
+const { name, version } = JSON.parse(await readFile(join(tool, 'package.json'), 'utf8'));
+if (name !== 'cydoc' || version !== '0.2.0') {
+  throw new Error('Use the official CyDoc 0.2.0 build documented in .CyDocBuild/README.md.');
+}
+
 const assets = join(workspace, 'assets');
 await mkdir(assets, { recursive: true });
 for (const image of ['models.png', 'models.fr.png', 'duplicates.png', 'duplicates.fr.png']) {
@@ -29,7 +34,7 @@ if (result.status !== 0) process.exit(result.status ?? 1);
 const output = join(project, 'Documentation');
 await copyFile(join(tool, 'LICENSE'), join(output, 'DocData', 'CyDoc.LICENSE.txt'));
 
-// CyDoc 0.1.0 uses a fixed browser icon in its HTML template.
+// The export template uses CyDoc's default browser icon even with a custom sidebar logo.
 const reader = join(output, 'Documentation.html');
 const html = await readFile(reader, 'utf8');
 await writeFile(reader, html.replace('href="DocData/assets/favicon.svg" type="image/svg+xml"',

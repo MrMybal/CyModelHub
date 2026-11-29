@@ -2,6 +2,24 @@
 
 [English](VERSION.md)
 
+## 0.1.4 — Windows, Linux et distributions portables
+
+- CyInstaller 0.1.0 actualisé depuis la release officielle à `410d520` ; empreintes des moteurs épinglées dans `.cyinstaller/engine.json`.
+- Mode GitHub explicite : HTTPS et SHA-256, sans clé applicative ni signature cryptographique de la release.
+- Setups Windows x64 hors ligne/web et ZIP portable autonome ; Linux x64 .run, .deb, setup web et ZIP portable.
+- Catalogues et préférences portables dans `UserData/data` ; chaque copie utilise son moteur `_cyinstall` et reste autonome après déplacement.
+- Tests Windows et Linux sous Ubuntu 24.04 via WSL. Captures Linux sous Xvfb ; autres distributions et macOS non vérifiés.
+- Une installation interne 0.1.3 ayant adopté Ed25519 refuse ce changement de confiance par une mise à jour ordinaire. Terminer les tâches, fermer l’ancienne application et son service, sauvegarder les données, installer le setup hors ligne de confiance dans un dossier vide distinct et réutiliser les mêmes données. Garder l’ancienne installation jusqu’à validation.
+
+
+Pour une copie Ed25519 installée, utilisez d’abord la désinstallation standard avec conservation des données, puis le nouveau setup hors ligne. L’ancien enregistrement est ainsi retiré explicitement ; ne contournez pas les contrôles en modifiant les métadonnées. Pour une copie portable, utilisez une archive complète distincte et transférez explicitement les données sauvegardées.
+
+## 0.1.3 — CyInstaller (version interne non publiée)
+
+- Installation Windows x64 et mises à jour signées via CyInstaller.
+- Le premier passage utilise un dossier d’installation séparé et conserve le catalogue et les réglages.
+- Barre de titre Windows intégrée et réglages d’accès MCP.
+
 ## 0.1.2 — Démarrage à l’ouverture de session Windows
 
 - Le lancement dans la zone de notification à l’ouverture de session est activé par défaut.

@@ -34,8 +34,6 @@ registers exactly the model it needs with these operations.
 
 | Operation | | Purpose |
 | --- | --- | --- |
-| [`app_updates_check`](#app_updates_check) | read | Check GitHub for a newer CyModelHub Windows installer with a SHA-256. |
-| [`app_updates_download`](#app_updates_download) | job | Download and verify a CyModelHub Windows installer from its GitHub release. |
 | [`hub_shutdown`](#hub_shutdown) | write | Stop the CyModelHub service. |
 | [`hub_status`](#hub_status) | read | CyModelHub service status: version, data folder, model count, running jobs. |
 | [`install_leave`](#install_leave) | write | Stop waiting for an installation, a registration or a verification started or joined with this ticket. |
@@ -44,6 +42,8 @@ registers exactly the model it needs with these operations.
 | [`jobs_cancel`](#jobs_cancel) | write | Ask a running job to stop. |
 | [`jobs_get`](#jobs_get) | read | State of one job: running, done, failed or cancelled, with progress and result; a failed job has a `code`. |
 | [`jobs_list`](#jobs_list) | read | Background jobs (scan, install, register, verify, move, hash) with their state and progress. |
+| [`mcp_access_get`](#mcp_access_get) | read | Read the local MCP access profile and its effective settings. |
+| [`mcp_access_set`](#mcp_access_set) | write | Change the local MCP access profile for this CyModelHub service. |
 | [`models_add`](#models_add) | write | Register by hand a model file, or a model folder (Diffusers, Transformers, MLX), that lies outside the watched locations. |
 | [`models_check`](#models_check) | read | Strict answer to "can I use this model now?", for applications. |
 | [`models_duplicates`](#models_duplicates) | read | Groups of models with identical content stored at several places, and the disk space the extra copies use. |
@@ -63,26 +63,6 @@ registers exactly the model it needs with these operations.
 | [`roots_list`](#roots_list) | read | List the locations where models are looked for: the stores of Hugging Face, Ollama and LM Studio when present, CyModelHub's own store, and the folders added by the user. |
 | [`roots_remove`](#roots_remove) | write | Stop watching a folder added by the user and forget the models found in it. |
 | [`scan_start`](#scan_start) | job | Look for models again in one location, or in all of them. |
-
-## app_updates_check
-
-Check GitHub for a newer CyModelHub Windows installer with a SHA-256.
-
-| Argument | Type | | Description |
-| --- | --- | --- | --- |
-| `currentVersion` | string | required | Version of the desktop application requesting the update. |
-| `prereleases` | boolean |  | Include numbered prereleases. Defaults to true. |
-
-## app_updates_download
-
-Download and verify a CyModelHub Windows installer from its GitHub release. The verified executable is stored in the private service data directory and is never run by the service.
-
-| Argument | Type | | Description |
-| --- | --- | --- | --- |
-| `currentVersion` | string | required | Version of the desktop application requesting the update. |
-| `idempotencyKey` | string |  | Optional. 8 to 128 letters, digits, '.', '_', ':' or '-', chosen at random by the caller and holding no secret. The same key with the same arguments returns the first answer (with "replayed": true) instead of acting again; with other arguments it is refused as IdempotencyConflict. Remembered for 7 days. |
-| `prereleases` | boolean |  | Include numbered prereleases. Defaults to true. |
-| `tag` | string | required | GitHub tag returned by app_updates_check. |
 
 ## hub_shutdown
 
@@ -154,6 +134,21 @@ State of one job: running, done, failed or cancelled, with progress and result; 
 Background jobs (scan, install, register, verify, move, hash) with their state and progress.
 
 No arguments.
+
+## mcp_access_get
+
+Read the local MCP access profile and its effective settings.
+
+No arguments.
+
+## mcp_access_set
+
+Change the local MCP access profile for this CyModelHub service.
+
+| Argument | Type | | Description |
+| --- | --- | --- | --- |
+| `enabled` | boolean |  | Expose MCP over loopback HTTP. |
+| `profile` | `local_controlled` \| `free` \| `token_only` \| `protected` |  |  |
 
 ## models_add
 

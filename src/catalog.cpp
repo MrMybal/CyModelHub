@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "catalog.hpp"
+#include "portable_state.hpp"
 #include "package.hpp"
 #include "scanner.hpp"
 
@@ -73,8 +74,7 @@ void merge_into(Model& existing, Model incoming) {
 } // namespace
 
 Catalog::Catalog(fs::path file) : file_(std::move(file)) {
-    const auto content = read_file(file_);
-    const auto json = content ? Json::parse(*content, nullptr, false) : Json();
+    const auto json = read_portable_state(file_);
     if (!json.is_object()) return;
     detector_ = json.value("detector", 0);
     if (const auto models = json.find("models"); models != json.end() && models->is_array())
@@ -106,7 +106,7 @@ void Catalog::save_locked() {
     for (const auto& root : user_roots_) roots.push_back(root.to_json());
     const Json json = {{"version", 1}, {"detector", detector_}, {"models", models}, {"roots", roots},
                        {"disabledRoots", disabled_}};
-    write_file_atomic(file_, json.dump(1, ' ', false, Json::error_handler_t::replace));
+    write_file_atomic(file_, portable_state_document(json, file_).dump(1, ' ', false, Json::error_handler_t::replace));
 }
 
 std::string Catalog::new_id_locked(const fs::path& path) {

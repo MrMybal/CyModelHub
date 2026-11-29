@@ -2,37 +2,36 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 param(
-    [string]$Compiler = '',
-    [switch]$SkipBuild
+    [string]$Engine = '',
+    [string]$Previous = '',
+    [string]$Output = '',
+    [string]$SDKRoot = '',
+    [string]$CyUIRoot = '',
+    [switch]$SkipBuild,
+    [switch]$OfflineOnly
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $programFiles32 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
-if (!$Compiler) {
-    $found = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-    if ($found) {
-        $Compiler = $found.Source
-    } else {
-        foreach ($candidate in @(
-            (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
-            (Join-Path $programFiles32 'Inno Setup 6\ISCC.exe')
-        )) {
-            if (Test-Path -LiteralPath $candidate) { $Compiler = $candidate; break }
-        }
-    }
+if (!$Engine) {
+    $Engine = Join-Path $root 'build\release-tools\cyinstaller\cyinstall-win-x64\cyinstall.exe'
 }
-if (!$Compiler) { throw 'Install Inno Setup 6.7 or pass its ISCC.exe path with -Compiler.' }
-$Compiler = (Resolve-Path -LiteralPath $Compiler).Path
-
+if (!(Test-Path -LiteralPath $Engine -PathType Leaf)) {
+    throw 'Build CyInstaller or pass the trusted cyinstall.exe path with -Engine.'
+}
+$Engine = (Resolve-Path -LiteralPath $Engine).Path
+if (!(Test-Path -LiteralPath (Join-Path (Split-Path -Parent $Engine) 'cyinstall-ui.exe') -PathType Leaf)) {
+    throw 'The matching cyinstall-ui.exe must be next to cyinstall.exe.'
+}
 $build = Join-Path $root 'build\release'
 if (!$SkipBuild) {
-    $cli = Join-Path $build 'CyModelHubCli.exe'
-    if ((Test-Path -LiteralPath $cli) -and (Get-Process CyModelHubService -ErrorAction SilentlyContinue)) {
-        & $cli stop-for-update
-        if ($LASTEXITCODE -ne 0) { throw 'Stop the active service before building the installer.' }
+    $servicePath = Join-Path $build 'CyModelHubService.exe'
+    if (Get-Process CyModelHubService -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $servicePath }) {
+        & (Join-Path $build 'CyModelHubCli.exe') stop-for-update
+        if ($LASTEXITCODE -ne 0) { throw 'Stop the active workspace service before building the installer.' }
     }
-    & (Join-Path $PSScriptRoot 'build.ps1')
+    & (Join-Path $PSScriptRoot 'build.ps1') -SDKRoot $SDKRoot -CyUIRoot $CyUIRoot
 }
 
 $service = Join-Path $build 'CyModelHubService.exe'
@@ -63,8 +62,25 @@ foreach ($file in @('msvcp140.dll', 'msvcp140_atomic_wait.dll', 'vcruntime140.dl
     Copy-Item -LiteralPath (Join-Path $crt $file) -Destination (Join-Path $stage $file)
 }
 
-$out = Join-Path $root 'dist'
-New-Item -Path $out -ItemType Directory -Force | Out-Null
-& $Compiler "/DAppVersion=$version" "/DStagedFiles=$stage" "/O$out" (Join-Path $root 'packaging\windows\CyModelHub.iss')
-if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
-Write-Output (Join-Path $out "CyModelHub-$version-windows-x64-setup.exe")
+Copy-Item -LiteralPath (Join-Path $root '.cyinstaller\CyInstaller-MIT.txt') -Destination (Join-Path $stage 'licenses\CyInstaller-MIT.txt')
+
+# The setup packer reads the icon and license next to the staged manifest.
+$assets = Join-Path $root ('build\cyinstaller-assets-' + [Guid]::NewGuid().ToString('N'))
+New-Item -Path $assets -ItemType Directory | Out-Null
+$manifest = Join-Path $assets 'cyinstaller.json'
+Copy-Item -LiteralPath (Join-Path $root '.cyinstaller\cyinstaller.json') -Destination $manifest
+Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $assets
+Copy-Item -LiteralPath (Join-Path $root 'assets\branding\cymodelhub.ico') -Destination $assets
+
+& $Engine manifest validate $manifest
+if ($LASTEXITCODE -ne 0) { throw 'The CyInstaller manifest is invalid.' }
+if (!$Output) { $Output = Join-Path $root "dist\v$version" }
+if (![IO.Path]::IsPathRooted($Output)) { $Output = Join-Path (Get-Location).Path $Output }
+$Output = [IO.Path]::GetFullPath($Output)
+$arguments = @('release', '--manifest', $manifest, '--changelog', (Join-Path $root 'CHANGELOG.md'),
+               '--app-dir', $stage, '--version', $version, '--platform', 'win-x64', '--out', $Output)
+if ($Previous) { $arguments += @('--previous', (Resolve-Path -LiteralPath $Previous).Path) }
+if ($OfflineOnly) { $arguments += '--no-websetup' }
+& $Engine @arguments
+if ($LASTEXITCODE -ne 0) { throw 'CyInstaller release generation failed.' }
+Write-Output $Output

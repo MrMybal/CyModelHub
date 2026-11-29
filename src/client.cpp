@@ -139,13 +139,23 @@ struct Client::Impl {
         return found_port > 0 && found_port <= 65535 && found_token.size() >= 32;
     }
 
-    static bool healthy(int service_port) {
+    bool healthy(int service_port, const std::string& service_token) const {
         try {
             modelhub::LocalRequest request;
             request.port = service_port;
-            request.path = "/health";
+            request.bearer = service_token;
+            request.method = "POST";
+            request.path = "/v1";
+            request.body = R"({"method":"invoke","name":"hub_status","arguments":{}})";
             request.timeout = std::chrono::milliseconds(2000);
-            return modelhub::local_http(request).status == 200;
+            const auto response = modelhub::local_http(request);
+            if (response.status != 200) return false;
+            const auto status = Json::parse(response.body, nullptr, false);
+            if (!status.is_object() || text(status, "name") != "CyModelHub") return false;
+            // A stale descriptor can point at another catalogue, even with a copied token.
+            std::error_code error;
+            return fs::equivalent(modelhub::from_utf8(text(status, "dataDirectory")), data_directory(), error)
+                   && !error;
         } catch (const std::exception&) {
             return false;
         }
@@ -177,7 +187,7 @@ struct Client::Impl {
         int found_port = 0;
         std::string found_token;
         fs::path recorded;
-        if (read_descriptor(found_port, found_token, recorded) && healthy(found_port))
+        if (read_descriptor(found_port, found_token, recorded) && healthy(found_port, found_token))
             return use(found_port, std::move(found_token));
         url.clear();
         if (!options.start_service)
@@ -186,15 +196,14 @@ struct Client::Impl {
         if (executable.empty())
             throw Error("ServiceUnavailable", "CyModelHubService was not found. Install CyModelHub, or set "
                                               "CYMODELHUB_SERVICE to its path");
-        std::vector<std::string> arguments;
-        if (!options.data_directory.empty())
-            arguments = {"--data", modelhub::to_utf8(options.data_directory)};
+        // The selected catalogue also follows a moved portable copy or an explicit override.
+        std::vector<std::string> arguments{"--data", modelhub::to_utf8(data_directory())};
         if (!modelhub::spawn_detached(executable, arguments))
             throw Error("ServiceUnavailable", "The CyModelHub service could not be started");
         const auto deadline = std::chrono::steady_clock::now() + options.start_timeout;
         while (std::chrono::steady_clock::now() < deadline) {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            if (read_descriptor(found_port, found_token, recorded) && healthy(found_port))
+            if (read_descriptor(found_port, found_token, recorded) && healthy(found_port, found_token))
                 return use(found_port, std::move(found_token));
         }
         throw Error("ServiceUnavailable", "The CyModelHub service did not answer in time");
@@ -256,7 +265,7 @@ Client& Client::operator=(Client&&) noexcept = default;
 
 void Client::connect() {
     std::lock_guard lock(impl_->mutex);
-    if (impl_->url.empty() || !Impl::healthy(impl_->port)) impl_->connect();
+    if (impl_->url.empty() || !impl_->healthy(impl_->port, impl_->token)) impl_->connect();
 }
 
 bool Client::available() noexcept {
@@ -443,12 +452,18 @@ Json Client::wait_job(const std::string& id, std::chrono::milliseconds timeout,
 }
 
 Json Client::mcp_configuration() {
+    bool requires_token = true;
+    try {
+        requires_token = invoke("mcp_access_get", Json::object()).value("requiresToken", true);
+    } catch (const Error& error) {
+        if (error.code != "UnknownOperation") throw;
+    }
     connect();
     std::lock_guard lock(impl_->mutex);
     Json server = Json::object();
     server["type"] = "http";
     server["url"] = impl_->url + "/mcp";
-    server["headers"]["Authorization"] = "Bearer " + impl_->token;
+    if (requires_token) server["headers"]["Authorization"] = "Bearer " + impl_->token;
     Json configuration = Json::object();
     configuration["mcpServers"]["cymodelhub"] = std::move(server);
     return configuration;

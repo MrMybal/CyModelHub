@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "app_ui.hpp"
+#include "cyinstaller.hpp"
 #include "platform.hpp"
 
 #include <SDL3/SDL.h>
@@ -175,6 +176,9 @@ struct Ui::Impl {
     std::shared_ptr<const Snapshot> snap;
     std::unique_ptr<SDL_Tray, decltype(&SDL_DestroyTray)> tray{nullptr, SDL_DestroyTray};
     SDL_TrayEntry *tray_open = nullptr, *tray_settings = nullptr, *tray_quit = nullptr;
+    bool integrated_frame = false, frame_hit_test = false;
+    SDL_FRect draggable_title{};
+    float resize_border = 6.0f;
 
     Filter filter;
     char search[256]{};
@@ -202,13 +206,46 @@ struct Ui::Impl {
         install_token[256]{}, subfolder[256]{};
     bool leave_link = true, preset_select = false, capture_relative_paths = false;
     bool start_at_sign_in = false;
-    bool checking_update = false, checked_update = false, starting_update_download = false;
-    Json update_release;
-    std::string update_job, update_error, update_installer;
-    std::uint64_t update_job_requested = 0;
+    bool quitting = false, exit_ready = false;
+    bool saving_mcp_access = false;
+    Installer& installer;
+    bool update_initialized = false, update_previews = true, update_window_requested = false;
+    std::string update_version, update_error;
 
-    Impl(Data& d, Settings& s, SDL_Window* w, SDL_Texture* logo_texture)
-        : data(d), settings(s), window(w), logo(logo_texture) {}
+    Impl(Data& d, Settings& s, Installer& updater, SDL_Window* w, SDL_Texture* logo_texture)
+        : data(d), settings(s), window(w), logo(logo_texture), installer(updater) {}
+
+    ~Impl() {
+        if (frame_hit_test) SDL_SetWindowHitTest(window, nullptr, nullptr);
+    }
+
+    static SDL_HitTestResult SDLCALL window_hit_test(SDL_Window* window, const SDL_Point* point, void* state) {
+        const auto& self = *static_cast<const Impl*>(state);
+        if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED)) {
+            int width = 0, height = 0;
+            SDL_GetWindowSize(window, &width, &height);
+            const bool left = point->x < self.resize_border, right = point->x >= width - self.resize_border;
+            if (point->y < self.resize_border)
+                return left ? SDL_HITTEST_RESIZE_TOPLEFT : right ? SDL_HITTEST_RESIZE_TOPRIGHT : SDL_HITTEST_RESIZE_TOP;
+            if (point->y >= height - self.resize_border)
+                return left ? SDL_HITTEST_RESIZE_BOTTOMLEFT : right ? SDL_HITTEST_RESIZE_BOTTOMRIGHT
+                                                                  : SDL_HITTEST_RESIZE_BOTTOM;
+            if (left) return SDL_HITTEST_RESIZE_LEFT;
+            if (right) return SDL_HITTEST_RESIZE_RIGHT;
+        }
+        const SDL_FPoint local{static_cast<float>(point->x), static_cast<float>(point->y)};
+        return SDL_PointInRectFloat(&local, &self.draggable_title) ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
+    }
+
+    void integrate_window_frame(bool capture) {
+        resize_border = cyui::dp(6.0f);
+        frame_hit_test = SDL_SetWindowHitTest(window, window_hit_test, this);
+        if (frame_hit_test && !SDL_SetWindowBordered(window, false)) {
+            SDL_SetWindowHitTest(window, nullptr, nullptr);
+            frame_hit_test = false;
+        }
+        integrated_frame = frame_hit_test || capture;
+    }
 
     void show_window() {
         SDL_ShowWindow(window);
@@ -241,10 +278,8 @@ struct Ui::Impl {
             self->open_settings();
             self->show_window();
         });
-        auto* quit = entry(T("Quit CyModelHub"), [](void*, SDL_TrayEntry*) {
-            SDL_Event event{};
-            event.type = SDL_EVENT_QUIT;
-            SDL_PushEvent(&event);
+        auto* quit = entry(T("Quit CyModelHub"), [](void* state, SDL_TrayEntry*) {
+            static_cast<Impl*>(state)->quit_from_tray();
         });
         if (!open || !preferences || !quit) return false;
         tray_open = open;
@@ -252,6 +287,26 @@ struct Ui::Impl {
         tray_quit = quit;
         tray = std::move(badge);
         return true;
+    }
+
+    void quit_from_tray() {
+        if (quitting) return;
+        quitting = true;
+        data.stop_service([this](const Json& result, const std::string&) {
+            quitting = false;
+            if (result.value("stopped", false)) {
+                exit_ready = true;
+                SDL_Event event{};
+                event.type = SDL_EVENT_QUIT;
+                SDL_PushEvent(&event);
+                return;
+            }
+            const auto title = T("Quit CyModelHub");
+            const auto message = result.value("busy", false)
+                ? T("Let the running jobs finish, then quit CyModelHub again.")
+                : T("Could not stop the CyModelHub service.");
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, title.c_str(), message.c_str(), nullptr);
+        });
     }
 
     void open_manual() {
@@ -345,6 +400,85 @@ struct Ui::Impl {
     }
 
     // ---- Shell -----------------------------------------------------------------------------
+
+    enum class FrameControl { minimize, maximize, restore, close };
+
+    bool frame_button(const char* id, const char* label, FrameControl control, float width) {
+        const auto& palette = cyui::palette();
+        const bool close = control == FrameControl::close;
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, close ? palette.error : palette.bg4);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, close ? palette.error : palette.bg5);
+        const bool clicked = ImGui::Button(id, ImVec2(width, ImGui::GetFrameHeight()));
+        ImGui::PopStyleColor(3);
+        const auto first = ImGui::GetItemRectMin(), last = ImGui::GetItemRectMax();
+        const ImVec2 center((first.x + last.x) * 0.5f, (first.y + last.y) * 0.5f);
+        const float size = cyui::dp(4.5f), offset = cyui::dp(2.0f), stroke = cyui::dp(1.25f);
+        const auto ink = ImGui::GetColorU32(close && ImGui::IsItemHovered() ? palette.bg0 : palette.text);
+        auto* glyph = ImGui::GetWindowDrawList();
+        const ImVec2 upper(center.x - size, center.y - size), lower(center.x + size, center.y + size);
+        switch (control) {
+            case FrameControl::minimize:
+                glyph->AddLine(ImVec2(upper.x, center.y), ImVec2(lower.x, center.y), ink, stroke);
+                break;
+            case FrameControl::maximize:
+                glyph->AddRect(upper, lower, ink, 0.0f, stroke);
+                break;
+            case FrameControl::restore:
+                glyph->AddRect(ImVec2(upper.x - offset, upper.y), ImVec2(lower.x - offset, lower.y), ink, 0.0f, stroke);
+                glyph->AddLine(ImVec2(upper.x, upper.y - offset), ImVec2(lower.x, upper.y - offset), ink, stroke);
+                glyph->AddLine(ImVec2(lower.x, upper.y - offset), ImVec2(lower.x, lower.y - offset), ink, stroke);
+                break;
+            case FrameControl::close:
+                glyph->AddLine(upper, lower, ink, stroke);
+                glyph->AddLine(ImVec2(upper.x, lower.y), ImVec2(lower.x, upper.y), ink, stroke);
+                break;
+        }
+        cyui::tooltip(label);
+        return clicked;
+    }
+
+    void title_bar() {
+        if (!integrated_frame) return;
+        draggable_title = {};
+        resize_border = cyui::dp(6.0f);
+        if (cyui::beginTopBar("##title", ImGui::GetFrameHeight() + cyui::dp(8.0f))) {
+            if (logo) {
+                const float size = ImGui::GetFrameHeight();
+                ImGui::Image(ImTextureRef(reinterpret_cast<ImTextureID>(logo)), ImVec2(size, size));
+                ImGui::SameLine(0.0f, cyui::dp(5.0f));
+            }
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("CyModelHub");
+            ImGui::SameLine();
+            const float button_width = cyui::dp(42.0f);
+            cyui::alignRight(3 * button_width);
+            const auto viewport = ImGui::GetMainViewport()->Pos;
+            const auto bar = ImGui::GetWindowPos();
+            draggable_title = {bar.x - viewport.x, bar.y - viewport.y,
+                               ImGui::GetCursorScreenPos().x - bar.x, ImGui::GetWindowSize().y};
+            if (frame_button("##minimize", T("Minimize window").c_str(), FrameControl::minimize, button_width))
+                SDL_MinimizeWindow(window);
+            ImGui::SameLine(0.0f, 0.0f);
+            const bool maximized = (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0;
+            if (frame_button("##maximize-restore", maximized ? T("Restore window").c_str() : T("Maximize window").c_str(),
+                             maximized ? FrameControl::restore : FrameControl::maximize, button_width)) {
+                if (maximized) SDL_RestoreWindow(window);
+                else SDL_MaximizeWindow(window);
+            }
+            ImGui::SameLine(0.0f, 0.0f);
+            if (frame_button("##close", T("Close window").c_str(), FrameControl::close, button_width)) {
+                if (tray) {
+                    SDL_HideWindow(window);
+                } else {
+                    SDL_Event event{};
+                    event.type = SDL_EVENT_QUIT;
+                    SDL_PushEvent(&event);
+                }
+            }
+        }
+        cyui::endTopBar();
+    }
 
     void set_filter(Filter next, int target_page = page_models) {
         next.text = search;
@@ -443,13 +577,13 @@ struct Ui::Impl {
 
     void sidebar() {
         if (cyui::beginSidebar("##nav", 236.0f)) {
-            if (logo) {
+            if (!integrated_frame && logo) {
                 const float size = cyui::dp(28.0f);
                 ImGui::Image(ImTextureRef(reinterpret_cast<ImTextureID>(logo)), ImVec2(size, size));
                 ImGui::SameLine(0.0f, cyui::dp(6.0f));
                 ImGui::AlignTextToFramePadding();
             }
-            cyui::sidebarHeader("CYMODELHUB", CYMODELHUB_VERSION);
+            if (!integrated_frame) cyui::sidebarHeader("CYMODELHUB", CYMODELHUB_VERSION);
             const auto total = snap->facets.value("total", std::size_t{0});
             const auto favorites = snap->facets.value("favorites", std::size_t{0});
             const auto missing = snap->facets.value("missing", std::size_t{0});
@@ -1139,124 +1273,136 @@ struct Ui::Impl {
         cyui::endModal();
     }
 
-    Json update_arguments() const {
-        return {{"currentVersion", CYMODELHUB_VERSION}, {"prereleases", settings.update_prereleases}};
+    void start_update_action(Installer::Action action, const std::string& value = {}) {
+        if (!installer.start(action, value))
+            update_error = T("Could not start CyInstaller.");
     }
 
-    void install_update() {
-        if (snap->status.value("jobsRunning", std::size_t{0}) > 0) {
-            update_error = T("Wait for running jobs before installing an update.");
-            return;
-        }
-        const auto title = T("Install CyModelHub update");
-        const auto prompt = T("Close CyModelHub and open the Windows installer?");
-        const auto install = T("Install update"), cancel = T("Cancel");
-        const SDL_MessageBoxButtonData buttons[] = {
-            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, cancel.c_str()},
-            {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, install.c_str()}};
-        const SDL_MessageBoxData dialog{SDL_MESSAGEBOX_INFORMATION, window, title.c_str(),
-            prompt.c_str(), 2, buttons, nullptr};
-        int install_choice = 0;
-        if (!SDL_ShowMessageBox(&dialog, &install_choice) || install_choice != 1) return;
+    void load_update_channel() {
+        if (settings.legacy_update_prereleases)
+            start_update_action(Installer::Action::write_channel, *settings.legacy_update_prereleases ? "beta" : "stable");
+        else
+            start_update_action(Installer::Action::read_channel);
+    }
 
-        const auto installer = modelhub::from_utf8(update_installer);
-        if (installer.parent_path() != modelhub::data_path() || installer.extension() != ".exe" ||
-            !modelhub::spawn_detached(installer, {"/CYMODELHUBAPP=" + std::to_string(modelhub::process_id()),
-                "/CYMODELHUBDATA=" + modelhub::to_utf8(modelhub::data_path())})) {
-            update_error = T("Could not start the CyModelHub installer.");
+    void open_update_window() {
+        const auto locale = settings.locale.empty() ? system_locale() : settings.locale;
+        update_error.clear();
+        start_update_action(Installer::Action::window, locale == "fr" ? "fr" : "en");
+    }
+
+    void pump_updates(const std::string& updated_from, bool request_window) {
+        if (request_window && !installer.managed())
+            cyui::notify(T("Install CyModelHub or extract a complete CyInstaller portable archive to enable updates.").c_str(), cyui::Tone::info);
+        if (request_window) update_window_requested = true;
+        if (!installer.managed()) return;
+        using Action = Installer::Action;
+        if (!update_initialized && data.snapshot()->connected) {
+            update_initialized = true;
+            if (!updated_from.empty())
+                cyui::notify((T("CyModelHub updated to") + " " + CYMODELHUB_VERSION).c_str(), cyui::Tone::success);
+            if (!installer.startup_error().empty()) update_error = installer.startup_error();
+            if (installer.needs_confirmation()) start_update_action(Action::confirm);
+            else load_update_channel();
+        }
+        const auto result = installer.poll();
+        if (!result) return;
+        const int code = result->code;
+        if (result->action == Action::window) {
+            if (code != 0) update_error = T("CyInstaller did not complete the update.");
             return;
         }
-        SDL_Event event{};
-        event.type = SDL_EVENT_QUIT;
-        SDL_PushEvent(&event);
+        if (code != 0 && !(result->action == Action::check && (code == 100 || code == 102))) {
+            update_error = result->error.empty() ? T("CyInstaller could not complete the request.") : result->error;
+            if (result->action == Action::confirm) load_update_channel();
+            return;
+        }
+        switch (result->action) {
+        case Action::confirm:
+            load_update_channel();
+            break;
+        case Action::read_channel:
+        case Action::write_channel:
+            update_previews = result->details.value("value", std::string()) == "beta";
+            if (settings.legacy_update_prereleases && result->action == Action::write_channel) {
+                settings.legacy_update_prereleases.reset();
+                save_settings(settings);
+            }
+            if (update_window_requested) {
+                update_window_requested = false;
+                open_update_window();
+            } else {
+                start_update_action(Action::check);
+            }
+            break;
+        case Action::check:
+            if (code == 100 || code == 102) {
+                update_version = result->details.value("latest_version", std::string());
+                if (!update_version.empty())
+                    cyui::notify((T("Version available") + " " + update_version).c_str(), cyui::Tone::info);
+            }
+            break;
+        case Action::window:
+            break;
+        }
     }
 
     void update_controls() {
-        if (SDL_strcmp(SDL_GetPlatform(), "Windows") != 0) return;
+        if (SDL_strcmp(SDL_GetPlatform(), "Windows") != 0 && SDL_strcmp(SDL_GetPlatform(), "Linux") != 0) return;
         cyui::space(10.0f);
         cyui::sectionTitle(T("Application updates").c_str());
-        const Json* job = nullptr;
-        if (!update_job.empty()) {
-            for (const auto& item : snap->jobs) {
-                if (item.value("id", std::string()) == update_job) {
-                    job = &item;
-                    break;
-                }
-            }
-            if (job && job->value("state", std::string()) != "running") {
-                if (job->value("state", std::string()) == "done") {
-                    update_installer = job->at("result").value("path", std::string());
-                } else {
-                    update_error = T("Could not download and verify the update.");
-                }
-                update_job.clear();
-                job = nullptr;
-            } else if (!snap->connected || (!job && SDL_GetTicks() - update_job_requested > 10000)) {
-                update_job.clear();
-                update_error = T("Could not download and verify the update.");
-                job = nullptr;
-            }
+        if (!installer.managed()) {
+            ImGui::PushTextWrapPos(0.0f);
+            cyui::textDim("%s", T("Install CyModelHub or extract a complete CyInstaller portable archive to enable updates.").c_str());
+            ImGui::PopTextWrapPos();
+            return;
         }
-        const bool busy = checking_update || starting_update_download || !update_job.empty();
         {
-            cyui::ScopedDisabled disabled(busy);
-            if (cyui::toggleSwitch(L("Include pre-releases").c_str(), &settings.update_prereleases)) {
-                save_settings(settings);
-                checked_update = false;
-                update_release = Json();
+            cyui::ScopedDisabled disabled(!update_initialized || installer.busy() || quitting);
+            bool previews = update_previews;
+            if (cyui::toggleSwitch(L("Include pre-releases").c_str(), &previews)) {
                 update_error.clear();
-                update_installer.clear();
+                update_version.clear();
+                start_update_action(Installer::Action::write_channel, previews ? "beta" : "stable");
             }
-            if (cyui::button(L("Check for updates").c_str())) {
-                checking_update = true;
-                checked_update = false;
-                update_release = Json();
-                update_error.clear();
-                update_installer.clear();
-                data.run([args = update_arguments()](cymodelhub::Client& client) {
-                    return client.invoke("app_updates_check", args);
-                }, [this](const Json& result, const std::string& error) {
-                    checking_update = false;
-                    if (!error.empty()) {
-                        update_error = T("Could not check for updates on GitHub.");
-                        return;
-                    }
-                    checked_update = true;
-                    if (result.value("available", false)) update_release = result.at("release");
-                });
-            }
+            if (cyui::button(L("Check for updates").c_str())) open_update_window();
         }
-        if (checking_update) cyui::textDim("%s", T("Checking GitHub releases...").c_str());
-        if (starting_update_download || !update_job.empty()) {
-            const auto received = job ? job->value("done", std::uint64_t{0}) : 0;
-            const auto total = update_release.value("size", std::uint64_t{0});
-            cyui::textDim("%s  %s / %s", T("Downloading update...").c_str(),
-                          human_size(received).c_str(), human_size(total).c_str());
-        } else if (!update_installer.empty()) {
-            if (cyui::primaryButton(L("Install update").c_str())) install_update();
-        } else if (update_release.is_object()) {
-            cyui::textDim("%s  %s", T("Version available").c_str(),
-                          update_release.value("version", std::string()).c_str());
-            if (update_release.value("prerelease", false))
-                cyui::textFaint("%s", T("Pre-release").c_str());
-            if (cyui::button(L("Download update").c_str())) {
-                auto args = update_arguments();
-                args["tag"] = update_release.at("tag");
-                update_error.clear();
-                starting_update_download = true;
-                data.run([args = std::move(args)](cymodelhub::Client& client) {
-                    return client.invoke("app_updates_download", args);
-                }, [this](const Json& result, const std::string& error) {
-                    starting_update_download = false;
-                    if (error.empty()) update_job = result.value("job", std::string());
-                    update_job_requested = SDL_GetTicks();
-                    if (update_job.empty()) update_error = T("Could not download and verify the update.");
-                });
-            }
-        } else if (checked_update) {
-            cyui::textDim("%s", T("No newer Windows installer found.").c_str());
-        }
+        if (installer.busy() && !installer.window_open())
+            cyui::textDim("%s", T("Checking for updates...").c_str());
+        if (!update_version.empty())
+            cyui::textDim("%s  %s", T("Version available").c_str(), update_version.c_str());
         if (!update_error.empty()) cyui::callout(cyui::Tone::error, update_error.c_str());
+    }
+
+    void save_mcp_access(Json arguments) {
+        saving_mcp_access = true;
+        data.run([arguments = std::move(arguments)](cymodelhub::Client& client) {
+            return client.invoke("mcp_access_set", arguments);
+        }, [this](const Json&, const std::string& error) {
+            saving_mcp_access = false;
+            if (!error.empty())
+                cyui::notify(T("Could not change the MCP access profile.").c_str(), cyui::Tone::error);
+        });
+    }
+
+    enum class McpCopy { configuration, address, token };
+
+    void copy_mcp(McpCopy copy) {
+        data.run([copy](cymodelhub::Client& client) {
+            auto result = client.mcp_configuration();
+            if (copy == McpCopy::configuration) return Json(result.dump(2));
+            const auto& server = result.at("mcpServers").at("cymodelhub");
+            if (copy == McpCopy::address) return server.at("url");
+            auto value = server.at("headers").value("Authorization", std::string());
+            return Json(value.starts_with("Bearer ") ? value.substr(7) : std::string());
+        }, [](const Json& result, const std::string& error) {
+            if (!error.empty() || !result.is_string() ||
+                !SDL_SetClipboardText(result.get_ref<const std::string&>().c_str())) {
+                cyui::notify(T("Could not copy MCP connection details.").c_str(), cyui::Tone::error);
+                return;
+            }
+            cyui::notify(T("MCP connection details copied.").c_str(), cyui::Tone::success);
+        });
     }
 
     void settings_dialog() {
@@ -1300,7 +1446,7 @@ struct Ui::Impl {
             }
             cyui::endProperties();
         }
-        if (SDL_strcmp(SDL_GetPlatform(), "Windows") == 0) {
+        if (SDL_strcmp(SDL_GetPlatform(), "Windows") == 0 && !modelhub::portable_installation()) {
             if (cyui::toggleSwitch(L("Start in the notification area at Windows sign-in").c_str(), &start_at_sign_in) &&
                 !modelhub::set_start_at_windows_sign_in(start_at_sign_in)) {
                 start_at_sign_in = modelhub::starts_at_windows_sign_in();
@@ -1310,22 +1456,41 @@ struct Ui::Impl {
         update_controls();
         cyui::space(10.0f);
         cyui::sectionTitle(T("AI assistants (MCP)").c_str());
-        ImGui::PushTextWrapPos(0.0f);
-        cyui::textDim("%s", T("An AI assistant can list, find, classify and install models through the Model "
-                              "Context Protocol. Paste this configuration into your MCP client. It contains the "
-                              "access token of this computer: keep it private.").c_str());
-        ImGui::PopTextWrapPos();
+        const auto access = snap->status.value("mcpAccess", Json::object());
+        const auto profile = access.value("profile", std::string());
+        bool mcp_enabled = access.value("enabled", true);
+        if (!profile.empty()) {
+            cyui::ScopedDisabled disabled(saving_mcp_access);
+            if (cyui::toggleSwitch(L("Expose local MCP over HTTP").c_str(), &mcp_enabled))
+                save_mcp_access({{"enabled", mcp_enabled}});
+            const char* keys[] = {"local_controlled", "free", "token_only", "protected"};
+            const std::string labels[] = {T("Local controlled"), T("Free local access"), T("Token only"), T("Protected")};
+            const char* choices[] = {labels[0].c_str(), labels[1].c_str(), labels[2].c_str(), labels[3].c_str()};
+            const auto choice = std::find(std::begin(keys), std::end(keys), profile);
+            int selected_profile = static_cast<int>(choice - std::begin(keys));
+            if (selected_profile < static_cast<int>(std::size(keys))) {
+                if (cyui::combo(L("MCP access profile").c_str(), &selected_profile, choices,
+                                static_cast<int>(std::size(choices)), 250.0f))
+                    save_mcp_access({{"profile", keys[selected_profile]}});
+            }
+            ImGui::PushTextWrapPos(0.0f);
+            cyui::textDim("%s", (access.value("requiresToken", true) ? T("An access token is required.")
+                                                                   : T("Local clients can connect without a token.")).c_str());
+            cyui::textDim("%s", (access.value("readOnly", false) ? T("Assistants can only read the catalogue.")
+                                                              : T("Assistants can also change the catalogue.")).c_str());
+            ImGui::PopTextWrapPos();
+        }
         cyui::space(4.0f);
-        if (cyui::iconTextButton(icon::copy, L("Copy the MCP configuration").c_str()))
-            data.run([](cymodelhub::Client& client) { return client.mcp_configuration(); },
-                     [](const Json& result, const std::string& error) {
-                         if (!error.empty()) {
-                             cyui::notify(error.c_str(), cyui::Tone::error);
-                             return;
-                         }
-                         ImGui::SetClipboardText(result.dump(2).c_str());
-                         cyui::notify(T("MCP configuration copied").c_str(), cyui::Tone::success);
-                     });
+        {
+            cyui::ScopedDisabled disabled(!mcp_enabled || !snap->connected || saving_mcp_access);
+            if (cyui::iconTextButton(icon::copy, L("Copy the MCP configuration").c_str())) copy_mcp(McpCopy::configuration);
+            ImGui::SameLine();
+            if (cyui::button(L("Copy MCP address").c_str())) copy_mcp(McpCopy::address);
+            if (access.value("requiresToken", true)) {
+                ImGui::SameLine();
+                if (cyui::button(L("Copy MCP token").c_str())) copy_mcp(McpCopy::token);
+            }
+        }
         if (!capture_relative_paths) {
             cyui::space(6.0f);
             cyui::textFaint("%s  %s", T("Data folder:").c_str(),
@@ -1353,12 +1518,12 @@ struct Ui::Impl {
 
     void draw() {
         snap = data.snapshot();
-        data.pump();
         take_browsed();
         if (preset_select && selected.empty() && !snap->models.empty()) {
             preset_select = false;
             select(snap->models.front().id);
         }
+        title_bar();
         top_bar();
         status_bar();
         sidebar();
@@ -1389,11 +1554,17 @@ struct Ui::Impl {
     }
 };
 
-Ui::Ui(Data& data, Settings& settings, SDL_Window* window, SDL_Texture* logo)
-    : impl_(std::make_unique<Impl>(data, settings, window, logo)) {}
+Ui::Ui(Data& data, Settings& settings, Installer& installer, SDL_Window* window, SDL_Texture* logo)
+    : impl_(std::make_unique<Impl>(data, settings, installer, window, logo)) {}
 Ui::~Ui() = default;
 void Ui::draw() { impl_->draw(); }
+void Ui::pump_updates(const std::string& updated_from, bool request_window) {
+    impl_->pump_updates(updated_from, request_window);
+}
+void Ui::quit() { impl_->quit_from_tray(); }
+bool Ui::exit_ready() const { return impl_->exit_ready; }
 bool Ui::enable_tray(SDL_Surface* icon) { return impl_->enable_tray(icon); }
+void Ui::integrate_window_frame(bool capture) { impl_->integrate_window_frame(capture); }
 
 bool Ui::animating() const {
     if (!impl_->snap) return true;

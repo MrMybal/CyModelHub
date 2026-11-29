@@ -3,6 +3,7 @@
 
 #include "app_data.hpp"
 #include "platform.hpp"
+#include "service_shutdown.hpp"
 
 namespace app {
 namespace {
@@ -17,14 +18,16 @@ Settings load_settings() {
     settings.locale = json.value("locale", settings.locale);
     settings.theme = json.value("theme", settings.theme);
     settings.comfortable = json.value("comfortable", settings.comfortable);
-    settings.update_prereleases = json.value("updatePrereleases", settings.update_prereleases);
+    if (json.contains("updatePrereleases") && json["updatePrereleases"].is_boolean())
+        settings.legacy_update_prereleases = json["updatePrereleases"].get<bool>();
     return settings;
 }
 
 void save_settings(const Settings& settings) {
     try {
-        const Json json = {{"locale", settings.locale}, {"theme", settings.theme},
-                           {"comfortable", settings.comfortable}, {"updatePrereleases", settings.update_prereleases}};
+        Json json = {{"locale", settings.locale}, {"theme", settings.theme}, {"comfortable", settings.comfortable}};
+        if (settings.legacy_update_prereleases)
+            json["updatePrereleases"] = *settings.legacy_update_prereleases;
         modelhub::write_file_atomic(settings_file(), json.dump(2));
     } catch (const std::exception&) {
         // Preferences are a convenience: a read-only data folder must not stop the application.
@@ -73,6 +76,14 @@ void Data::run(Action action, Done done) {
     wake_.notify_all();
 }
 
+void Data::stop_service(Done done) {
+    {
+        std::lock_guard lock(mutex_);
+        shutdown_ = std::move(done);
+    }
+    wake_.notify_all();
+}
+
 void Data::pump() {
     std::deque<Finished> finished;
     {
@@ -88,14 +99,16 @@ void Data::work() {
     auto last_poll = std::chrono::steady_clock::now() - std::chrono::hours(1);
     for (;;) {
         std::deque<Task> tasks;
+        std::optional<Done> shutdown;
         Filter filter;
         bool reload = false;
         {
             std::unique_lock lock(mutex_);
             wake_.wait_for(lock, std::chrono::milliseconds(250),
-                           [&] { return stop_ || reload_ || !tasks_.empty(); });
+                           [&] { return stop_ || shutdown_.has_value() || reload_ || !tasks_.empty(); });
             if (stop_) return;
             tasks.swap(tasks_);
+            shutdown.swap(shutdown_);
             reload = reload_;
             reload_ = false;
             filter = filter_;
@@ -110,6 +123,22 @@ void Data::work() {
             std::lock_guard lock(mutex_);
             finished_.push_back(std::move(finished));
             reload = true;
+        }
+        if (shutdown) {
+            Finished finished{std::move(*shutdown), Json::object(), {}};
+            try {
+                modelhub::stop_idle_service();
+                finished.result["stopped"] = true;
+            } catch (const cymodelhub::Error& error) {
+                finished.result["busy"] = error.code == "ServiceBusy";
+                finished.error = error.what();
+            } catch (const std::exception& error) {
+                finished.error = error.what();
+            }
+            const bool stopped = finished.result.value("stopped", false);
+            std::lock_guard lock(mutex_);
+            finished_.push_back(std::move(finished));
+            if (stopped) return;
         }
         const auto now = std::chrono::steady_clock::now();
         if (reload || now - last_poll > std::chrono::milliseconds(700)) {

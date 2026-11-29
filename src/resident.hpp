@@ -12,8 +12,10 @@ namespace modelhub {
 class Resident {
     std::shared_ptr<Hub> hub_;
     std::shared_ptr<cymcp::Registry> registry_;
+    std::shared_ptr<cymcp::Registry> mcp_registry_;
     std::unique_ptr<cymcp::McpServer> mcp_;
     std::unique_ptr<cymcp::LocalHttpServer> http_;
+    std::unique_ptr<FileLock> port_reservation_;
     std::string token_;
     int port_ = 0;
 

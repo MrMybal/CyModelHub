@@ -100,7 +100,9 @@ def main():
         started = time.monotonic()
         output = subprocess.run(command, capture_output=True, text=True, timeout=60).stdout
         try:
-            return json.loads(output), time.monotonic() - started
+            reply = json.loads(output)
+            # Measure the exchange in the probe, excluding antivirus/process startup delays.
+            return reply, reply.pop("elapsedSeconds")
         except ValueError:
             return {"output": output}, time.monotonic() - started
 

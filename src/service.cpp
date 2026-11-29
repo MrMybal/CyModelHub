@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "service.hpp"
-#include "app_updates.hpp"
 #include "files.hpp"
 #include "installs.hpp"
 #include "package.hpp"
@@ -31,6 +30,19 @@ Json integer(int minimum, int maximum, const char* description) {
 }
 const Json identifier = text(24, "Model ID, as returned by models_list or models_resolve.");
 const Json output = {{"type", "object"}};
+
+auto mcp_profile(std::string_view name) {
+    return std::find_if(mcp_access_profiles.begin(), mcp_access_profiles.end(),
+                        [&](const auto& profile) { return name == profile.first; });
+}
+
+Json describe_mcp_access(cymcp::LocalAccessProfile profile, bool enabled) {
+    const auto entry = std::find_if(mcp_access_profiles.begin(), mcp_access_profiles.end(),
+                                    [&](const auto& item) { return item.second == profile; });
+    const auto access = cymcp::local_access_settings(profile);
+    return {{"profile", entry->first}, {"requiresToken", access.require_token},
+            {"readOnly", access.control_operations}, {"enabled", enabled}};
+}
 
 std::string string_argument(const Json& arguments, const char* key) {
     const auto found = arguments.find(key);
@@ -121,7 +133,30 @@ Hub::Hub(fs::path directory)
     : data_directory(std::move(directory)), catalog(data_directory / "catalog.json"),
       ledger(data_directory / "requests.json", cymcp::sha256(cymcp::random_token(16)).substr(0, 8)),
       reservations(data_directory / "installs.json") {
+    if (const auto contents = read_file(data_directory / "mcp-access.json", 4096)) {
+        const auto stored = Json::parse(*contents, nullptr, false);
+        if (stored.is_object()) {
+            const auto name = stored.find("profile");
+            if (name != stored.end() && name->is_string()) {
+                const auto profile = mcp_profile(name->get<std::string>());
+                if (profile != mcp_access_profiles.end()) mcp_access = profile->second;
+            }
+            if (const auto enabled = stored.find("enabled"); enabled != stored.end() && enabled->is_boolean())
+                mcp_enabled = enabled->get<bool>();
+        }
+    }
     jobs.on_finished = [this](const Json& job) { ledger.job_finished(job); };
+}
+
+Json Hub::set_mcp_access(std::optional<cymcp::LocalAccessProfile> profile, std::optional<bool> enabled) {
+    std::lock_guard lock(mcp_access_mutex_);
+    const auto next_profile = profile.value_or(mcp_access.load());
+    const auto next_enabled = enabled.value_or(mcp_enabled.load());
+    const auto saved = describe_mcp_access(next_profile, next_enabled);
+    write_file_atomic(data_directory / "mcp-access.json", saved.dump(2), true);
+    mcp_access = next_profile;
+    mcp_enabled = next_enabled;
+    return saved;
 }
 
 std::string Hub::start_scan(const std::string& root_id) {
@@ -192,26 +227,36 @@ Json Hub::scan(const std::string& root_id, const Job& job) {
     return Json{{"roots", std::move(summary)}, {"found", total}};
 }
 
-std::shared_ptr<cymcp::Registry> make_registry(std::shared_ptr<Hub> hub) {
+std::shared_ptr<cymcp::Registry> make_registry(std::shared_ptr<Hub> hub, bool for_mcp) {
     auto registry = std::make_shared<cymcp::Registry>(cymcp::Policy::allow_all());
     // Every operation reports failures as a coded error with readable UTF-8 text, whatever threw.
     // An operation that changes something accepts an idempotency key: sent again with the same
     // key and the same arguments, it answers as the first time and has no second effect.
     // `guard` holds the checks that must pass before a remembered answer is given.
     using Guard = std::function<void(const Json&)>;
-    const auto add = [&registry, hub](cymcp::Operation operation, Guard guard = {}) {
+    const auto add = [&registry, hub, for_mcp](cymcp::Operation operation, Guard guard = {}) {
+        if (for_mcp && !mcp_exposes_operation(operation.name)) return;
         const bool keyed = !operation.read_only && operation.name != "hub_shutdown" &&
-                           operation.name != "jobs_cancel" && operation.name != "install_leave";
+                           operation.name != "jobs_cancel" && operation.name != "install_leave" &&
+                           operation.name != "mcp_access_set";
         if (keyed)
             operation.input_schema["properties"]["idempotencyKey"] = text(
                 128, "Optional. 8 to 128 letters, digits, '.', '_', ':' or '-', chosen at random by the "
                      "caller and holding no secret. The same key with the same arguments returns the "
                      "first answer (with \"replayed\": true) instead of acting again; with other arguments "
                      "it is refused as IdempotencyConflict. Remembered for 7 days.");
-        operation.handler = [hub, keyed, name = operation.name, guard = std::move(guard),
+        operation.handler = [hub, keyed, for_mcp, read_only = operation.read_only, name = operation.name,
+                             guard = std::move(guard),
                              handler = std::move(operation.handler)](const Json& args,
                                                                      const CallContext& context) {
             try {
+                if (for_mcp) {
+                    const auto access = cymcp::local_access_settings(hub->mcp_access.load());
+                    if (access.require_token && context.principal != "authenticated-local")
+                        throw Error("AuthenticationRequired", "The MCP profile requires an access token");
+                    if (access.control_operations && !read_only)
+                        throw Error("AccessDenied", "The MCP profile allows read-only operations");
+                }
                 if (guard) guard(args);
                 const auto key = keyed ? string_argument(args, "idempotencyKey") : std::string();
                 if (!keyed || !args.contains("idempotencyKey")) return handler(args, context);
@@ -237,6 +282,26 @@ std::shared_ptr<cymcp::Registry> make_registry(std::shared_ptr<Hub> hub) {
         };
         registry->add(std::move(operation));
     };
+    add({"mcp_access_get", "Read the local MCP access profile and its effective settings.",
+         object_schema(Json::object()), output, true,
+         [hub](const Json&, const CallContext&) {
+             return describe_mcp_access(hub->mcp_access.load(), hub->mcp_enabled.load());
+         }, {}});
+    add({"mcp_access_set", "Change the local MCP access profile for this CyModelHub service.",
+         object_schema({{"profile", {{"type", "string"}, {"enum", {"local_controlled", "free", "token_only", "protected"}}}},
+                        {"enabled", boolean("Expose MCP over loopback HTTP.")}}),
+         output, false, [hub](const Json& args, const CallContext&) {
+             std::optional<cymcp::LocalAccessProfile> profile;
+             std::optional<bool> enabled;
+             if (args.contains("profile")) {
+                 const auto entry = mcp_profile(string_argument(args, "profile"));
+                 if (entry == mcp_access_profiles.end()) throw Error("InvalidArguments", "Unknown MCP access profile");
+                 profile = entry->second;
+             }
+             if (args.contains("enabled")) enabled = args.at("enabled").get<bool>();
+             if (!profile && !enabled) throw Error("InvalidArguments", "Choose an MCP profile or HTTP exposure state");
+             return hub->set_mcp_access(profile, enabled);
+         }, {}});
     const Json filters = {
         {"query", text(200, "Words that must all appear in the name, path, repository, architecture or tags.")},
         {"type", text(40, "Role: model, lora, vae, controlnet, text_encoder, vision_encoder, embedding, upscaler, "
@@ -265,6 +330,7 @@ std::shared_ptr<cymcp::Registry> make_registry(std::shared_ptr<Hub> hub) {
                                    {"size", size},
                                    {"revision", hub->catalog.revision()},
                                    {"jobsRunning", hub->jobs.running_count()},
+                                   {"mcpAccess", describe_mcp_access(hub->mcp_access.load(), hub->mcp_enabled.load())},
                                    {"installs", hub->reservations.list().size()}};
                    }, {}});
 
@@ -797,32 +863,6 @@ std::shared_ptr<cymcp::Registry> make_registry(std::shared_ptr<Hub> hub) {
              return Json{{"cancelled", hub->jobs.cancel(id)}};
          },
          {}});
-
-    const auto current_version = text(32, "Version of the desktop application requesting the update.");
-    const auto previews = boolean("Include numbered prereleases. Defaults to true.");
-    add({"app_updates_check", "Check GitHub for a newer CyModelHub Windows installer with a SHA-256.",
-         object_schema({{"currentVersion", current_version}, {"prereleases", previews}}, {"currentVersion"}),
-         output, true, [](const Json& args, const CallContext& context) {
-             const auto current = string_argument(args, "currentVersion");
-             if (!valid_app_version(current)) throw Error("InvalidArguments", "Invalid CyModelHub version");
-             return check_app_updates(current, args.value("prereleases", true), context.cancellation);
-         }, {}});
-    add({"app_updates_download", "Download and verify a CyModelHub Windows installer from its GitHub release. "
-         "The verified executable is stored in the private service data directory and is never run by the service.",
-         object_schema({{"currentVersion", current_version}, {"prereleases", previews},
-                        {"tag", text(33, "GitHub tag returned by app_updates_check.")}}, {"currentVersion", "tag"}),
-         output, false, [hub](const Json& args, const CallContext&) {
-             const auto current = string_argument(args, "currentVersion");
-             const auto tag = string_argument(args, "tag");
-             if (!valid_app_version(current) || !tag.starts_with('v') ||
-                 !valid_app_version(std::string_view(tag).substr(1)))
-                 throw Error("InvalidArguments", "Invalid CyModelHub version or release tag");
-             const auto prereleases = args.value("prereleases", true);
-             return Json{{"job", hub->jobs.start("app_update", "Download CyModelHub " + tag,
-                 [directory = hub->data_directory, current, tag, prereleases](const Job& job) {
-                     return download_app_update(directory, current, tag, prereleases, job);
-                 })}};
-         }, {}});
 
     add({"hub_shutdown", "Stop the CyModelHub service. Applications start it again when they need it.",
                    object_schema({{"whenIdle", boolean("Refuse shutdown while a job is running.")}}),

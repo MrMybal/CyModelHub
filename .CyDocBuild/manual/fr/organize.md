@@ -5,7 +5,9 @@ description: Corrigez le classement, examinez les doublons et déplacez ou liez 
 section: Catalogue
 parent: library
 order: 20
-sourceRevision: 1
+previous: library#search
+next: install#download
+sourceRevision: 2
 # SPDX-License-Identifier: GPL-3.0-only
 ---
 
@@ -42,3 +44,7 @@ copie supplémentaire. Un lien physique nécessite un fichier sur le même syst�
 Un lien symbolique peut traverser les disques si le système le permet. Enregistrez le dossier
 de destination dans [Emplacements](doc:library#locations) avant d’y déplacer, lier ou
 télécharger un modèle.
+
+Après un déplacement, sélectionnez la fiche du modèle et vérifiez son nouveau
+chemin sous **Fichier**. Après la création d’un lien, vérifiez que l’autre
+application peut ouvrir le modèle depuis le dossier lié.

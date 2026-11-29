@@ -63,6 +63,11 @@ LOCK = threading.Lock()
 DATA = {}      # path -> number of requests that fetched content (not the one-byte probe)
 RANGES = []    # (path, Range header) of content requests
 SEEN_AUTH = set()
+# Synchronize cancellation checks with the source instead of CLI startup timings.
+HELD_DOWNLOADS = {name: threading.Event() for name in ("leave.gguf", "gone.gguf")}
+CRASH_RELEASE = threading.Event()
+RESUME_RELEASE = threading.Event()
+SHARED_RELEASE = threading.Event()
 GOOD_TOKEN = "GOOD-TOKEN-0123456789"
 
 
@@ -116,6 +121,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if kind != "slow" or probe:
             self.wfile.write(body)
             return
+        # Keep cancellation scenarios in progress until their requesters have acted.
+        if name in HELD_DOWNLOADS:
+            HELD_DOWNLOADS[name].wait(120)
+        if name == "shared.gguf":
+            SHARED_RELEASE.wait(120)
+        if name == "crash.gguf" and requested:
+            RESUME_RELEASE.wait(120)
         # A slow source: the download lasts long enough for others to ask for the same model.
         pieces = 30
         step = max(1, len(body) // pieces)
@@ -123,6 +135,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             for offset in range(0, len(body), step):
                 self.wfile.write(body[offset:offset + step])
                 self.wfile.flush()
+                # Keep a genuine partial file until the test has killed the service,
+                # even when starting taskkill takes longer than the download.
+                if name == "crash.gguf" and not requested and offset < 60_000 <= offset + step:
+                    CRASH_RELEASE.wait(120)
                 time.sleep(0.1)
         except OSError:
             pass
@@ -182,6 +198,7 @@ def main():
         # --- Several applications ask for the same model at the same moment ---------------------
         answers = together(6, lambda index: {"url": f"{base}/slow/shared.gguf",
                                              **({"destination": str(store / "other")} if index == 0 else {})})
+        SHARED_RELEASE.set()
         check(len({answer["job"] for answer in answers}) == 1, "six simultaneous requests share one job")
         check(sum(not answer["joined"] for answer in answers) == 1, "one of them started it, five joined")
         check(len({answer["ticket"] for answer in answers}) == 6 and all(answer["ticket"] for answer in answers),
@@ -213,6 +230,7 @@ def main():
         left = call("install_leave", {"job": first["job"], "ticket": first["ticket"]})
         check(left["left"] and not left["cancelled"] and left["requesters"] == 1, "one requester leaves")
         check(job_state(first["job"])["state"] == "running", "the installation goes on for the other")
+        HELD_DOWNLOADS["leave.gguf"].set()
         check(wait(first["job"])["state"] == "done" and (store / "leave.gguf").read_bytes() == FILES["leave.gguf"],
               "and completes")
         first = call("install_start", {"url": f"{base}/slow/gone.gguf"})
@@ -220,6 +238,7 @@ def main():
         call("install_leave", {"job": first["job"], "ticket": first["ticket"]})
         left = call("install_leave", {"job": first["job"], "ticket": second["ticket"]})
         check(left["cancelled"], "when the last requester leaves, the work is cancelled")
+        HELD_DOWNLOADS["gone.gguf"].set()
         cancelled = wait(first["job"])
         check(cancelled["state"] == "cancelled" and cancelled.get("code") == "Cancelled", "the job ends cancelled")
         check(not (store / "gone.gguf").exists() and call("models_list", {"query": "gone"})["total"] == 0,
@@ -259,6 +278,7 @@ def main():
             subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
         else:
             os.kill(pid, 9)
+        CRASH_RELEASE.set()
         time.sleep(0.5)
         size = partial.stat().st_size
         check(0 < size < len(FILES["crash.gguf"]), "killed with a partial file on disk")
@@ -274,6 +294,7 @@ def main():
         check(other["joined"] and other["job"] == resumed["job"] and not other["destinationHonored"] and
               other["destination"] == str(store / "crash.gguf"),
               "another application joins it where its partial file is, whatever destination it asks")
+        RESUME_RELEASE.set()
         check(wait(resumed["job"])["state"] == "done" and
               (store / "crash.gguf").read_bytes() == FILES["crash.gguf"], "the resumed installation is exact")
         check(("/slow/crash.gguf", f"bytes={size}-") in RANGES, "it continued from the partial file")

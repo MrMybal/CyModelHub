@@ -49,6 +49,24 @@ int main(int argc, char** argv) {
         check(status.value("name", std::string()) == "CyModelHub", "service started on demand");
         check(hub.endpoint().rfind("http://127.0.0.1:", 0) == 0, "loopback endpoint");
 
+        {
+            const auto descriptor = modelhub::read_file(options.data_directory / "service.json", 65536);
+            check(descriptor.has_value(), "running service publishes its descriptor");
+            if (descriptor) {
+                auto wrong = Json::parse(*descriptor);
+                wrong["token"] = std::string(40, 'x');
+                fixtures::write(options.data_directory / "service.json", wrong.dump());
+                auto passive = options;
+                passive.start_service = false;
+                check(!cymodelhub::Client(passive).available(), "health probe authenticates the descriptor token");
+                fixtures::write(options.data_directory / "service.json", *descriptor);
+                passive.data_directory = root / "copied-data";
+                fixtures::write(passive.data_directory / "service.json", *descriptor);
+                check(!cymodelhub::Client(passive).available(), "copied descriptor cannot connect to another catalogue");
+                check(cymodelhub::Client(options).available(), "original catalogue remains available");
+            }
+        }
+
         const auto added = hub.invoke("roots_add", {{"path", modelhub::to_utf8(library)}});
         check(hub.wait_job(added.at("job").get<std::string>()).value("state", std::string()) == "done", "scan job");
 

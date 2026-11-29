@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 cmake_minimum_required(VERSION 3.24)
-project(CyModelHub VERSION 0.1.2 LANGUAGES CXX)
+project(CyModelHub VERSION 0.1.4 LANGUAGES CXX)
 
 if(NOT WIN32 AND NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(FATAL_ERROR "CyModelHub targets Windows, Linux and macOS.")
@@ -58,8 +58,12 @@ if(CYMODELHUB_BUILD_SERVICE)
         set(CYMCP_BUILD_CHAT_APP OFF CACHE BOOL "" FORCE)
         set(CYMCP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
         set(CYMCP_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+        find_package(Git REQUIRED)
         FetchContent_Declare(CyMCPSDK GIT_REPOSITORY https://github.com/MrMybal/CyMCPSDK.git
-            GIT_TAG e562c731a146d599e3404718ea8414bb5b96b66d)
+            GIT_TAG e562c731a146d599e3404718ea8414bb5b96b66d
+            PATCH_COMMAND "${CMAKE_COMMAND}" "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+                "-DPATCH_FILE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/CyMCPSDK-0.7.2-local-mcp.patch"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/apply_sdk_patch.cmake")
         FetchContent_MakeAvailable(CyMCPSDK)
     endif()
     # The service passes JSON values between this project and CyMCPSDK: both copies of
@@ -114,7 +118,7 @@ cymodelhub_configure(cymodelhub_client)
 if(CYMODELHUB_BUILD_SERVICE)
     add_library(modelhub_core STATIC src/model.cpp src/formats.cpp src/scanner.cpp src/catalog.cpp
         src/jobs.cpp src/install.cpp src/files.cpp src/package.cpp src/coordination.cpp src/installs.cpp
-        src/service.cpp src/resident.cpp src/app_updates.cpp)
+        src/service.cpp src/resident.cpp)
     target_link_libraries(modelhub_core PUBLIC CyMCP::MCP modelhub_platform)
     cymodelhub_configure(modelhub_core)
 
@@ -142,7 +146,7 @@ if(CYMODELHUB_BUILD_APP)
     set(CYUI_BUILD_AUDIO OFF CACHE BOOL "" FORCE)
     set(CYUI_BUILD_GALLERY OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(CyUI GIT_REPOSITORY https://github.com/MrMybal/CyUI.git
-        GIT_TAG e8ccec0a96ed820fc46e86059e010efafcef687e)
+        GIT_TAG 1e9ed1f5fb6981fb54644184766c44a3cb93691e)
     FetchContent_MakeAvailable(CyUI)
 
     find_package(SDL3 3.4 QUIET CONFIG)
@@ -163,7 +167,7 @@ if(CYMODELHUB_BUILD_APP)
     endif()
 
     set(sdl_backends "${cyui_SOURCE_DIR}/third_party/imgui-sdl3")
-    add_executable(CyModelHub WIN32 MACOSX_BUNDLE src/app_main.cpp src/app_ui.cpp src/app_data.cpp
+    add_executable(CyModelHub WIN32 MACOSX_BUNDLE src/app_main.cpp src/app_ui.cpp src/app_data.cpp src/cyinstaller.cpp
         "${sdl_backends}/imgui_impl_sdl3.cpp" "${sdl_backends}/imgui_impl_sdlrenderer3.cpp")
     target_include_directories(CyModelHub PRIVATE "${sdl_backends}")
     target_link_libraries(CyModelHub PRIVATE cymodelhub_client modelhub_platform CyUI::Core)
@@ -237,13 +241,20 @@ if(CYMODELHUB_BUILD_APP)
     install(FILES "${logo_png}" DESTINATION assets/branding COMPONENT Hub)
     install(DIRECTORY locales DESTINATION . COMPONENT Hub)
     install(DIRECTORY "$<TARGET_FILE_DIR:CyModelHub>/licenses" DESTINATION . COMPONENT Hub)
-    install(FILES LICENSE LICENSE-MIT README.md README.fr.md BUILD.md VERSION.md VERSION.fr.md DESTINATION .
+    install(FILES LICENSE LICENSE-MIT README.md README.fr.md BUILD.md CHANGELOG.md VERSION.md VERSION.fr.md DESTINATION .
         COMPONENT Hub)
 endif()
 
 if(CYMODELHUB_BUILD_TESTS)
     include(CTest)
     if(BUILD_TESTING)
+        add_executable(modelhub_platform_tests tests/platform.cpp)
+        target_link_libraries(modelhub_platform_tests PRIVATE modelhub_platform)
+        target_include_directories(modelhub_platform_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+        cymodelhub_configure(modelhub_platform_tests)
+        add_test(NAME platform COMMAND modelhub_platform_tests)
+        set_tests_properties(platform PROPERTIES TIMEOUT 30)
+
         add_executable(modelhub_core_tests tests/core.cpp)
         target_link_libraries(modelhub_core_tests PRIVATE modelhub_core)
         target_include_directories(modelhub_core_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -278,6 +289,9 @@ if(CYMODELHUB_BUILD_TESTS)
             add_test(NAME http COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/local_http.py"
                 "$<TARGET_FILE:modelhub_http_probe>")
             set_tests_properties(http PROPERTIES TIMEOUT 120)
+            add_test(NAME mcp_access COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_access.py"
+                "$<TARGET_FILE:CyModelHubService>")
+            set_tests_properties(mcp_access PROPERTIES TIMEOUT 60)
             add_test(NAME download COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/download.py"
                 "$<TARGET_FILE:CyModelHubCli>" "$<TARGET_FILE:CyModelHubService>")
             set_tests_properties(download PROPERTIES TIMEOUT 180)

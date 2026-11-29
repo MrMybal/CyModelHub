@@ -20,6 +20,7 @@
 #else
 #include <cerrno>
 #include <climits>
+#include <csignal>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -138,9 +139,44 @@ fs::path home_path() {
 #endif
 }
 
+std::optional<fs::path> portable_data_path(const fs::path& root) {
+    const auto engine = root / "_cyinstall";
+    std::error_code error;
+    if (!fs::exists(engine / "portable.json", error)) return {};
+    const auto invalid = []() { throw Failure("InvalidPortable", "Invalid CyModelHub portable data layout"); };
+    const auto json = [](const fs::path& path) {
+        const auto contents = read_file(path, 65536);
+        return contents ? Json::parse(*contents, nullptr, false) : Json();
+    };
+    const auto marker = json(engine / "portable.json"), receipt = json(engine / "app-install.json");
+    // An application embedding the MIT client may itself use another CyInstaller ID.
+    if (marker.is_object() && marker.contains("app_id") && marker["app_id"].is_string() &&
+        marker["app_id"] != "com.cyberalien.cymodelhub") return {};
+    if (!marker.is_object() || marker.value("portable_format", Json()) != 1 ||
+        marker.value("app_id", Json()) != "com.cyberalien.cymodelhub" || !receipt.is_object() ||
+        receipt.value("app_id", Json()) != "com.cyberalien.cymodelhub" ||
+        receipt.value("portable", Json()) != true || receipt.value("install_dir", Json()) != "." ||
+        !receipt.contains("paths") || !receipt["paths"].is_object() ||
+        !receipt["paths"].contains("data") || !receipt["paths"]["data"].is_string()) invalid();
+    const auto relative = from_utf8(receipt["paths"]["data"].get<std::string>());
+    if (relative.empty() || relative.has_root_path()) invalid();
+    for (const auto& part : relative)
+        if (part == ".." || part == "_cyinstall") invalid();
+    const auto base = fs::weakly_canonical(root, error);
+    if (error) invalid();
+    const auto data = fs::weakly_canonical(base / relative, error);
+    if (error || data == base) invalid();
+    const auto match = std::mismatch(base.begin(), base.end(), data.begin(), data.end());
+    if (match.first != base.end()) invalid();
+    return data;
+}
+
+bool portable_installation() { return portable_data_path(executable_path().parent_path()).has_value(); }
+
 fs::path data_path() {
     if (auto custom = environment("CYMODELHUB_DATA"); !custom.empty())
         return fs::absolute(from_utf8(custom)).lexically_normal();
+    if (const auto portable = portable_data_path(executable_path().parent_path())) return *portable;
 #ifdef _WIN32
     if (auto local = environment("LOCALAPPDATA"); !local.empty()) return from_utf8(local) / "CyModelHub";
     return home_path() / "AppData" / "Local" / "CyModelHub";
@@ -361,27 +397,21 @@ std::string_view trimmed(std::string_view text) {
 } // namespace
 
 bool loopback_port_taken(int port) {
+    if (port <= 0 || !sockets_ready()) return false;
+    const Socket probe = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (probe == no_socket) return false;
 #ifdef _WIN32
-    if (!sockets_ready()) return false;
-    bool taken = false;
-    const SOCKET probe = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (probe != INVALID_SOCKET) {
-        // An exclusive bind fails as soon as any listener holds the port.
-        BOOL exclusive = TRUE;
-        setsockopt(probe, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&exclusive), sizeof(exclusive));
-        sockaddr_in address{};
-        address.sin_family = AF_INET;
-        address.sin_port = htons(static_cast<u_short>(port));
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        taken = bind(probe, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0;
-        closesocket(probe);
-    }
-    return taken;
-#else
-    // Elsewhere a second bind on a listening port simply fails, which the caller handles.
-    (void)port;
-    return false;
+    BOOL exclusive = TRUE;
+    setsockopt(probe, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&exclusive), sizeof(exclusive));
 #endif
+    // Do not enable reuse: the SDK listener may allow SO_REUSEPORT on Linux too.
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(static_cast<unsigned short>(port));
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    const bool taken = bind(probe, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0;
+    close_socket(probe);
+    return taken;
 }
 
 LocalResponse local_http(const LocalRequest& request) {
@@ -594,14 +624,37 @@ bool starts_at_windows_sign_in() {
 #endif
 }
 
-void configure_windows_sign_in_default() {
+void configure_windows_sign_in_default(bool managed_installation) {
 #ifdef _WIN32
+    if (managed_installation) {
+        const auto local = environment("LOCALAPPDATA");
+        if (!local.empty()) {
+            const auto old_exe = from_utf8(local) / "Programs" / "CyModelHub" / "CyModelHub.exe";
+            const auto old_command = L"\"" + old_exe.native() + L"\" --start-in-tray";
+            wchar_t command[MAX_PATH + 1]{};
+            DWORD size = sizeof(command);
+            if (RegGetValueW(HKEY_CURRENT_USER, windows_run_key, windows_run_name, RRF_RT_REG_SZ,
+                             nullptr, command, &size) == ERROR_SUCCESS &&
+                _wcsnicmp(command, old_command.c_str(), old_command.size()) == 0) {
+                const std::wstring_view suffix = std::wstring_view(command).substr(old_command.size());
+                if (suffix.empty() || suffix.starts_with(L" --data ")) {
+                    const auto new_command = L"\"" + executable_path().native() + L"\" --start-in-tray" +
+                                             std::wstring(suffix);
+                    if (new_command.size() <= MAX_PATH)
+                        RegSetKeyValueW(HKEY_CURRENT_USER, windows_run_key, windows_run_name, REG_SZ,
+                                        new_command.c_str(), static_cast<DWORD>((new_command.size() + 1) * sizeof(wchar_t)));
+                }
+            }
+        }
+    }
     DWORD size = 0;
     const auto status = RegGetValueW(HKEY_CURRENT_USER, windows_preferences_key, windows_startup_configured,
                                      RRF_RT_REG_DWORD, nullptr, nullptr, &size);
     if (status != ERROR_FILE_NOT_FOUND && status != ERROR_PATH_NOT_FOUND) return;
     if (starts_at_windows_sign_in()) mark_windows_startup_configured();
     else set_start_at_windows_sign_in(true);
+#else
+    (void)managed_installation;
 #endif
 }
 
@@ -665,6 +718,122 @@ bool spawn_detached(const fs::path& executable, const std::vector<std::string>& 
     int status = 0;
     waitpid(child, &status, 0);
     return true;
+#endif
+}
+
+ChildProcessGroup::~ChildProcessGroup() { close(); }
+
+void ChildProcessGroup::close() {
+#ifdef _WIN32
+    if (process_) CloseHandle(process_);
+    if (job_) CloseHandle(job_);
+    process_ = job_ = nullptr;
+#else
+    if (child_pid_ > 0) waitpid(child_pid_, nullptr, WNOHANG);
+    child_pid_ = 0;
+#endif
+}
+
+bool ChildProcessGroup::start(const fs::path& executable, const std::vector<std::string>& arguments) {
+#ifdef _WIN32
+    if (started()) return false;
+    const HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    if (!job) return false;
+    std::wstring command = quoted(executable.native());
+    for (const auto& arg : arguments) command += L' ' + quoted(from_utf8(arg).native());
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE,
+                        CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, executable.parent_path().c_str(), &startup, &process)) {
+        CloseHandle(job);
+        return false;
+    }
+    // Assign the original launcher before it starts a child in its temporary directory.
+    const bool assigned = AssignProcessToJobObject(job, process.hProcess) &&
+                          ResumeThread(process.hThread) != static_cast<DWORD>(-1);
+    CloseHandle(process.hThread);
+    if (!assigned) {
+        TerminateProcess(process.hProcess, 1);
+        CloseHandle(process.hProcess);
+        CloseHandle(job);
+        return false;
+    }
+    job_ = job;
+    process_ = process.hProcess;
+    return true;
+#else
+    if (started()) return false;
+    std::vector<std::string> storage{executable.string()};
+    storage.insert(storage.end(), arguments.begin(), arguments.end());
+    std::vector<char*> command;
+    for (auto& argument : storage) command.push_back(argument.data());
+    command.push_back(nullptr);
+    const auto child = fork();
+    if (child < 0) return false;
+    if (child == 0) {
+        setpgid(0, 0);
+        const int null = open("/dev/null", O_RDWR);
+        if (null >= 0) { dup2(null, 0); dup2(null, 1); dup2(null, 2); if (null > 2) ::close(null); }
+        chdir(executable.parent_path().c_str());
+        execv(executable.c_str(), command.data());
+        _exit(127);
+    }
+    setpgid(child, child);
+    child_pid_ = child;
+    child_status_ = 0;
+    return true;
+#endif
+}
+
+std::optional<int> ChildProcessGroup::poll() {
+#ifdef _WIN32
+    if (!started()) return {};
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION info{};
+    DWORD result = 1;
+    if (QueryInformationJobObject(job_, JobObjectBasicAccountingInformation, &info, sizeof(info), nullptr)) {
+        if (info.ActiveProcesses > 0) return {};
+        GetExitCodeProcess(process_, &result);
+    }
+    close();
+    return static_cast<int>(result);
+#else
+    if (!started()) return {};
+    int status = 0;
+    if (waitpid(child_pid_, &status, WNOHANG) == child_pid_)
+        child_status_ = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+    if (kill(-child_pid_, 0) == 0 || errno == EPERM) return {};
+    const int result = child_status_;
+    close();
+    return result;
+#endif
+}
+
+std::string process_arguments(const std::vector<std::string>& arguments) {
+#ifdef _WIN32
+    std::wstring command;
+    for (const auto& argument : arguments) {
+        if (!command.empty()) command += L' ';
+        command += quoted(from_utf8(argument).wstring());
+    }
+    return to_utf8(fs::path(command));
+#else
+    // CyInstaller's Linux argument parser uses the Windows quoting contract too.
+    std::string command;
+    for (const auto& argument : arguments) {
+        if (!command.empty()) command += ' ';
+        command += '"';
+        std::size_t backslashes = 0;
+        for (const char c : argument) {
+            if (c == '\\') { ++backslashes; continue; }
+            command.append(c == '"' ? backslashes * 2 + 1 : backslashes, '\\');
+            backslashes = 0;
+            command += c;
+        }
+        command.append(backslashes * 2, '\\');
+        command += '"';
+    }
+    return command;
 #endif
 }
 

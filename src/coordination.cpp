@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "coordination.hpp"
+#include "portable_state.hpp"
 
 #include <algorithm>
 
@@ -32,8 +33,7 @@ Json outcome_of(const Json& job) {
 } // namespace
 
 Ledger::Ledger(fs::path file, std::string run) : file_(std::move(file)), run_(std::move(run)) {
-    const auto content = read_file(file_);
-    const auto json = content ? Json::parse(*content, nullptr, false) : Json();
+    const auto json = read_portable_state(file_);
     const auto records = json.is_object() ? json.find("records") : json.end();
     if (!json.is_object() || records == json.end() || !records->is_array()) return;
     for (const auto& item : *records) {
@@ -89,7 +89,7 @@ void Ledger::save_locked() {
                            {"outcome", record.outcome}});
     }
     const Json json = {{"version", 1}, {"records", std::move(records)}};
-    write_file_atomic(file_, json.dump(1, ' ', false, Json::error_handler_t::replace), true);
+    write_file_atomic(file_, portable_state_document(json, file_).dump(1, ' ', false, Json::error_handler_t::replace), true);
 }
 
 Json Ledger::run(const std::string& operation, const std::string& key, const std::string& fingerprint,
@@ -185,8 +185,7 @@ std::optional<Json> Ledger::job(const std::string& id) const {
 }
 
 Reservations::Reservations(fs::path file) : file_(std::move(file)) {
-    const auto content = read_file(file_);
-    const auto json = content ? Json::parse(*content, nullptr, false) : Json();
+    const auto json = read_portable_state(file_);
     const auto installs = json.is_object() ? json.find("installs") : json.end();
     if (!json.is_object() || installs == json.end() || !installs->is_array()) return;
     // Whatever is listed was being installed when the service stopped.
@@ -224,7 +223,7 @@ void Reservations::save_locked() const {
                                 {"target", to_utf8(entry.target)},
                                 {"started", entry.started}});
     const Json json = {{"version", 1}, {"installs", std::move(installs)}};
-    write_file_atomic(file_, json.dump(1, ' ', false, Json::error_handler_t::replace), true);
+    write_file_atomic(file_, portable_state_document(json, file_).dump(1, ' ', false, Json::error_handler_t::replace), true);
 }
 
 Reservations::Reservation

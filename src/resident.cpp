@@ -28,17 +28,28 @@ int Resident::start(int preferred_port) {
     }
     if (token_.size() < 32) token_ = cymcp::random_token();
 
-    mcp_ = std::make_unique<cymcp::McpServer>(*registry_, "CyModelHub");
-    const auto endpoint = [this](const Json& request, const cymcp::CallContext& context) {
-        if (request.is_object() && request.contains("jsonrpc")) return mcp_->handle(request, context);
+    mcp_registry_ = make_registry(hub_, true);
+    mcp_ = std::make_unique<cymcp::McpServer>(*mcp_registry_, "CyModelHub");
+    const auto app_endpoint = [this](const Json& request, const cymcp::CallContext& context) {
         return cymcp::dispatch_app(*registry_, request, context);
     };
-    http_ = std::make_unique<cymcp::LocalHttpServer>(token_, endpoint, 8);
+    const auto make_http = [&] {
+        return std::make_unique<cymcp::LocalHttpServer>(token_, app_endpoint, 8, cymcp::provider_message_limit,
+            cymcp::LocalMcpEndpoint{"CyModelHub", CYMODELHUB_VERSION,
+                [this] { return cymcp::local_access_settings(hub_->mcp_access.load()).require_token; },
+                [this](const Json& request, const cymcp::CallContext& context) { return mcp_->handle(request, context); },
+                [this] { return hub_->mcp_enabled.load(); }});
+    };
+    http_ = make_http();
+    if (preferred_port > 0)
+        port_reservation_ = std::make_unique<FileLock>(fs::temp_directory_path() /
+            ("cymodelhub-port-" + std::to_string(preferred_port) + ".lock"));
     try {
         // The usual port, unless another program (or a service for another data folder) has it.
-        port_ = http_->start(loopback_port_taken(preferred_port) ? 0 : preferred_port);
+        const bool reserved = !port_reservation_ || port_reservation_->held();
+        port_ = http_->start(!reserved || loopback_port_taken(preferred_port) ? 0 : preferred_port);
     } catch (const std::exception&) {
-        http_ = std::make_unique<cymcp::LocalHttpServer>(token_, endpoint, 8);
+        http_ = make_http();
         port_ = http_->start(0);
     }
     write_descriptor(true);
@@ -50,7 +61,9 @@ void Resident::stop() {
     mcp_->cancel_all();
     http_->stop();
     http_.reset();
+    port_reservation_.reset();
     mcp_.reset();
+    mcp_registry_.reset();
     try {
         write_descriptor(false);
     } catch (const std::exception&) {

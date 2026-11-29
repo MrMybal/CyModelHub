@@ -2,6 +2,24 @@
 
 [Français](VERSION.fr.md)
 
+## 0.1.4 — Windows, Linux and portable releases
+
+- CyInstaller 0.1.0 refreshed from the official release at `410d520`; engine archive SHA-256 values are pinned in `.cyinstaller/engine.json`.
+- Explicit GitHub update mode: HTTPS and SHA-256, without an application signing key or cryptographic release signature.
+- Windows x64 offline/web setups and autonomous portable ZIP; Linux x64 .run, .deb, web setup and portable ZIP.
+- Portable catalogues and preferences stay in `UserData/data`; each copy uses its own `_cyinstall` engine and remains autonomous after moving.
+- Windows tests and Linux tests on Ubuntu 24.04 under WSL. Linux desktop captures use Xvfb; other Linux distributions and macOS are unverified.
+- Internal Ed25519-managed 0.1.3 installations cannot accept this trust-policy change as an ordinary update. Finish jobs, close the old app/service, back up the data, install the trusted offline setup in a separate empty folder and reuse the same data. Keep the old installation until verification.
+
+
+For installed Ed25519 copies, first use the standard uninstaller while retaining data, then run the new offline setup. This explicitly retires the old installation registration; do not bypass trust checks by editing metadata. Portable copies migrate into a separate complete archive with an explicit transfer of backed-up user data.
+
+## 0.1.3 — CyInstaller (unreleased internal build)
+
+- Windows x64 setup and signed updates through CyInstaller.
+- The first migration uses a separate installation folder and keeps the catalogue and preferences.
+- Windows integrated title bar and MCP access controls in Settings.
+
 ## 0.1.2 — Windows sign-in
 
 - Launch in the Windows notification area at sign-in is enabled by default. Turn it off

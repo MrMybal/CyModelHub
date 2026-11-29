@@ -7,19 +7,22 @@ increase its `revision` for content changes. Update the French text and its `sou
 in the same change. Keep page IDs, explicit heading anchors and media IDs shared.
 
 Build the official [CyDoc checkout](https://github.com/MrMybal/CyDoc) with Node.js 22 or newer.
-This export uses CyDoc 0.1.0 at commit `93f64486d61dae27a94ae1e5a05a20f6edd99914`.
+This export uses CyDoc 0.2.0 at commit [9837f81](https://github.com/MrMybal/CyDoc/commit/9837f815cdaa67e3206f68e15d04f4700f040dbf).
 From that checkout, run `npm ci` and `npm pack --pack-destination <temporary-folder>`.
 Then run these commands from the CyModelHub root, substituting the generated archive path.
 
 ```sh
-npm install --prefix .CyDocBuild --no-save --package-lock=false <path-to-cydoc-0.1.0.tgz>
+npm install --prefix .CyDocBuild --no-save --package-lock=false <path-to-cydoc-0.2.0.tgz>
 node .CyDocBuild/build.mjs
 ```
 
-You can also pass an already built CyDoc checkout as the first argument to
-`build.mjs`. The script stages the tracked screenshots and application icon, then exports
-the reader and CyDoc license to `Documentation/`. To run CyDoc's `check` command,
-pass the CyDoc directory followed by `check`. Both commands write the export.
+With an already built checkout at the pinned revision, run
+`node .CyDocBuild/build.mjs <path-to-CyDoc> check`. Both `build` and `check`
+write the export. The script stages the tracked screenshots and icon, then exports
+the reader, assistant sidecar and CyDoc license to `Documentation/`.
 
-Open `Documentation/Documentation.html` from disk, verify both languages and include the
-new export together with any changes to the sources or screenshots.
+Open `Documentation/Documentation.html` from disk. Check both languages, deep
+links, search, the tutorial steps, the diagram and text alternative, and the image
+and graph readers. Include the regenerated export with changes to pages or screenshots.
+Use [the CyDoc authoring guide](https://github.com/MrMybal/CyDoc/blob/9837f81/ai/AUTHORING.md)
+for supported Markdown blocks. Keep assistant guidance outside the human pages.

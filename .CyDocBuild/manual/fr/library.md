@@ -5,7 +5,9 @@ description: Choisissez les dossiers surveillés, enregistrez un modèle isolé 
 section: Catalogue
 parent: overview
 order: 10
-sourceRevision: 1
+previous: overview#first-scan
+next: organize#classification
+sourceRevision: 2
 # SPDX-License-Identifier: GPL-3.0-only
 ---
 
@@ -20,6 +22,10 @@ analyse. Pour actualiser un seul emplacement, utilisez son bouton d’analyse da
 Utilisez **Ajouter ce modèle** pour un fichier individuel ou un dossier de pipeline Diffusers,
 Transformers ou MLX situé hors des dossiers surveillés. L’enregistrement d’un modèle existant
 laisse ses fichiers à leur place.
+
+Pour vérifier qu’une analyse a trouvé un fichier, ouvrez **Activité**, attendez
+sa fin, puis cherchez le nom du fichier. S’il manque toujours, vérifiez
+[l’emplacement et les filtres](doc:troubleshoot#missing).
 
 ## Rechercher et examiner {#search}
 

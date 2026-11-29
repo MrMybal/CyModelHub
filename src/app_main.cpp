@@ -4,6 +4,7 @@
 // CyModelHub desktop application: one SDL3 host for Windows, Linux and macOS.
 
 #include "app_ui.hpp"
+#include "cyinstaller.hpp"
 #include "platform.hpp"
 
 #include <SDL3/SDL.h>
@@ -14,12 +15,13 @@
 
 #include <algorithm>
 #include <iostream>
+#include <utility>
 
 namespace {
 struct Arguments {
-    std::string locale, theme, capture, dialog, data;
+    std::string locale, theme, capture, dialog, data, updated_from;
     int page = 0;
-    bool select = false, capture_relative_paths = false, start_in_tray = false, help = false;
+    bool select = false, capture_relative_paths = false, start_in_tray = false, check_for_updates = false, help = false;
 };
 
 Arguments parse(int argc, char** argv) {
@@ -30,11 +32,13 @@ Arguments parse(int argc, char** argv) {
         if (word == "--locale") arguments.locale = value();
         else if (word == "--theme") arguments.theme = value();
         else if (word == "--data") arguments.data = value();
+        else if (word == "--cy-updated-from") arguments.updated_from = value();
         else if (word == "--capture") arguments.capture = value();
         else if (word == "--dialog") arguments.dialog = value();
         else if (word == "--page") arguments.page = std::atoi(value().c_str());
         else if (word == "--select") arguments.select = true;
         else if (word == "--capture-relative-paths") arguments.capture_relative_paths = true;
+        else if (word == "--check-for-updates") arguments.check_for_updates = true;
         else if (word == "--start-in-tray") arguments.start_in_tray = true;
         else arguments.help = true;
     }
@@ -59,6 +63,9 @@ void run(const Arguments& arguments) {
     if (!arguments.data.empty()) modelhub::set_environment("CYMODELHUB_DATA", arguments.data);
     if (!modelhub::register_install_process(modelhub::InstallProcess::desktop)) return;
     Sdl sdl;
+    app::Installer installer(arguments.capture.empty(),
+        arguments.data.empty() ? std::string() : modelhub::to_utf8(modelhub::data_path()));
+    if (installer.startup()) return;
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
         SDL_CreateWindow("CyModelHub", 1360, 840, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN),
         SDL_DestroyWindow);
@@ -106,16 +113,20 @@ void run(const Arguments& arguments) {
 
     {
         app::Data data;
-        app::Ui ui(data, settings, window.get(), logo.get());
+        app::Ui ui(data, settings, installer, window.get(), logo.get());
+        if (SDL_strcmp(SDL_GetPlatform(), "Windows") == 0)
+            ui.integrate_window_frame(!arguments.capture.empty());
         const bool tray = arguments.capture.empty() && icon && SDL_strcmp(SDL_GetPlatform(), "Windows") == 0 &&
                           ui.enable_tray(icon.get());
         icon.reset();
-        if (tray && !arguments.start_in_tray) modelhub::configure_windows_sign_in_default();
+        if (tray && !arguments.start_in_tray && arguments.data.empty() && !modelhub::portable_installation())
+            modelhub::configure_windows_sign_in_default(installer.managed());
         ui.preset(arguments.page, arguments.select, arguments.dialog,
                   !arguments.capture.empty() && arguments.capture_relative_paths);
         if (!arguments.start_in_tray || !tray) SDL_ShowWindow(window.get());
         constexpr auto not_visible = SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED;
         int frame = 0, settled = 0;
+        bool check_for_updates = arguments.check_for_updates;
         for (bool running = true; running;) {
             SDL_Event event{};
             // Redraw at once on input, smoothly while something moves, and rarely when idle.
@@ -123,14 +134,20 @@ void run(const Arguments& arguments) {
             const int wait = !arguments.capture.empty() || (visible && (ui.animating() || frame < 10)) ? 16 : 120;
             if (SDL_WaitEventTimeout(&event, wait)) do {
                     if (event.type == SDL_EVENT_QUIT) {
-                        running = false;
+                        if (installer.window_open() && !ui.exit_ready()) ui.quit();
+                        else running = false;
                     } else if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
                                event.window.windowID == SDL_GetWindowID(window.get())) {
-                        if (tray) SDL_HideWindow(window.get());
+                        if (installer.window_open()) ui.quit();
+                        else if (tray) SDL_HideWindow(window.get());
                         else running = false;
                     }
                     ImGui_ImplSDL3_ProcessEvent(&event);
                 } while (SDL_PollEvent(&event));
+            if (running) {
+                data.pump();
+                ui.pump_updates(arguments.updated_from, std::exchange(check_for_updates, false));
+            }
             if (!running || (SDL_GetWindowFlags(window.get()) & not_visible)) continue;
             if (const float current = window_dpi(window.get()); current != dpi) {
                 dpi = current;
@@ -173,7 +190,7 @@ int main(int argc, char** argv) {
     try {
         const auto arguments = parse(argc, argv);
         if (arguments.help) {
-            std::cout << "CyModelHub [--locale CODE] [--theme KEY] [--data PATH] [--start-in-tray]\n"
+            std::cout << "CyModelHub [--locale CODE] [--theme KEY] [--data PATH] [--start-in-tray] [--check-for-updates]\n"
                          "Desktop manager for the AI models shared between applications.\n";
             return 0;
         }

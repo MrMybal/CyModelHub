@@ -43,6 +43,10 @@ std::string system_text(std::string_view text);
 std::string environment(const char* name);
 void set_environment(const char* name, const std::string& value);
 fs::path home_path();
+// CyInstaller portable data, relative to this copy, with traversal/symlink checks.
+// A malformed portable marker is an error, never a fallback to the user's catalogue.
+std::optional<fs::path> portable_data_path(const fs::path& root);
+bool portable_installation();
 // Per-user data directory. CYMODELHUB_DATA overrides it (tests, portable installs).
 fs::path data_path();
 fs::path descriptor_path(); // <data>/service.json: how a local application reaches the service
@@ -77,13 +81,32 @@ LocalResponse local_http(const LocalRequest& request);
 bool loopback_port_taken(int port);
 // Start a program that outlives the caller, without a console window.
 bool spawn_detached(const fs::path& executable, const std::vector<std::string>& arguments);
+std::string process_arguments(const std::vector<std::string>& arguments);
+
+// Track a launcher and its children without terminating them when the caller exits.
+class ChildProcessGroup {
+  public:
+    ChildProcessGroup() = default;
+    ~ChildProcessGroup();
+    ChildProcessGroup(const ChildProcessGroup&) = delete;
+    ChildProcessGroup& operator=(const ChildProcessGroup&) = delete;
+    bool start(const fs::path& executable, const std::vector<std::string>& arguments);
+    bool started() const { return job_ != nullptr || child_pid_ > 0; }
+    std::optional<int> poll();
+
+  private:
+    void* job_ = nullptr;
+    void* process_ = nullptr;
+    int child_pid_ = 0, child_status_ = 0;
+    void close();
+};
 
 enum class InstallProcess { desktop, service };
 // Windows Setup uses these process-lifetime markers before replacing the application files.
 bool register_install_process(InstallProcess process);
 
 // Current-user Windows sign-in preference for the desktop application.
-void configure_windows_sign_in_default();
+void configure_windows_sign_in_default(bool managed_installation = false);
 bool starts_at_windows_sign_in();
 bool set_start_at_windows_sign_in(bool enabled);
 

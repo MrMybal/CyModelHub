@@ -1,7 +1,8 @@
 # Intégrer une application à CyModelHub
 
 [English](INTEGRATION.md) · [Toutes les opérations](API.md) (en anglais) ·
-[En-tête C++](../include/cymodelhub/client.hpp) · [Exemple complet](../examples/client/ensure_model.cpp)
+[En-tête C++](../include/cymodelhub/client.hpp) · [Exemple complet](../examples/client/ensure_model.cpp) ·
+[Choisir une interface dans le manuel hors ligne](../Documentation/Documentation.html#/fr/integrate/connection)
 
 Ce guide s'adresse à une application, ou à un hôte d'outils comme CyToolsCore, qui a besoin
 d'**un modèle précis** et ne doit pas en garder une copie privée. Le service est commun à
@@ -297,7 +298,7 @@ Les autres applications le trouvent ensuite avec `models_check`.
 
 ## Limites
 
-- Compilé et testé sous Windows seulement. Le code pour Linux et macOS n'a pas été compilé.
+- Compilé et testé sous Windows x64 et Ubuntu 24.04 x64 via WSL. Captures Linux sous Xvfb ; autres distributions et macOS non vérifiés.
 - L'installation depuis `huggingface.co` lui-même n'a pas été exercée : les tests utilisent un
   serveur local. Les fichiers d'un dépôt ne sont pas découverts : l'appelant les liste.
 - Les dépendances sont enregistrées, ni résolues ni installées.

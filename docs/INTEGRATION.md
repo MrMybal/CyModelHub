@@ -1,7 +1,8 @@
 # Integrating an application with CyModelHub
 
 [Français](INTEGRATION.fr.md) · [All operations](API.md) · [C++ header](../include/cymodelhub/client.hpp) ·
-[Complete example](../examples/client/ensure_model.cpp)
+[Complete example](../examples/client/ensure_model.cpp) ·
+[Choose a connection in the offline manual](../Documentation/Documentation.html#/en/integrate/connection)
 
 This guide is for an application, or a host of tools such as CyToolsCore, that needs **one
 exact model** and must not keep a private copy of it. The service is common to every
@@ -286,7 +287,7 @@ then find it with `models_check`.
 
 ## Limits
 
-- Built and tested on Windows only. The Linux and macOS code has not been compiled.
+- Built and tested on Windows x64 and Ubuntu 24.04 x64 under WSL. Linux desktop checks use Xvfb; other distributions and macOS are unverified.
 - Installing from `huggingface.co` itself was not exercised: the tests use a local server.
   The files of a repository are not discovered: the caller lists them.
 - Dependencies are recorded, not resolved or installed.

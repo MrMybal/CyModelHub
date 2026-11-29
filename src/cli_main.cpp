@@ -6,10 +6,10 @@
 #include <cymodelhub/client.hpp>
 
 #include "platform.hpp"
+#include "service_shutdown.hpp"
 #include <iomanip>
 #include <iostream>
 #include <sstream>
-#include <thread>
 
 namespace {
 using cymodelhub::Json;
@@ -139,21 +139,12 @@ int run(std::vector<std::string> arguments) {
     } else if (command == "operations") std::cout << client.describe().dump(2) << '\n';
     else if (command == "mcp-config") std::cout << client.mcp_configuration().dump(2) << '\n';
     else if (command == "stop" || command == "stop-for-update") {
-        options.start_service = false;
-        cymodelhub::Client running(options);
-        const bool update = command == "stop-for-update";
-        if (running.available())
-            running.invoke("hub_shutdown", update ? Json{{"whenIdle", true}} : Json::object());
-        if (update) {
-            const auto directory = options.data_directory.empty() ? modelhub::data_path() : options.data_directory;
-            const auto lock = directory / "service.lock";
-            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-            while (modelhub::fs::exists(lock)) {
-                if (modelhub::FileLock stopped(lock); stopped.held()) break;
-                if (std::chrono::steady_clock::now() >= deadline)
-                    throw cymodelhub::Error("ServiceBusy", "The CyModelHub service has not stopped");
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            }
+        if (command == "stop-for-update") {
+            modelhub::stop_idle_service(options);
+        } else {
+            options.start_service = false;
+            cymodelhub::Client running(options);
+            if (running.available()) running.invoke("hub_shutdown");
         }
         std::cout << "stopped\n";
     } else {

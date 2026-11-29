@@ -25,6 +25,7 @@ FAILURES = []
 TOKEN = "t" * 40
 SEEN = []          # (operation, idempotency key) of every request received
 DROP = set()       # operations whose next request gets no answer
+DATA_DIRECTORY = ""
 REFUSE = set()     # operations whose next request is refused as unauthenticated
 
 
@@ -52,6 +53,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
         operation = request.get("name", request.get("method"))
+        if operation == "hub_status":
+            self.answer(200 if self.headers.get("Authorization") == f"Bearer {TOKEN}" else 401,
+                        {"name": "CyModelHub", "dataDirectory": DATA_DIRECTORY})
+            return
         SEEN.append((operation, request.get("arguments", {}).get("idempotencyKey")))
         if self.headers.get("Authorization") != f"Bearer {TOKEN}":
             self.answer(401, {})
@@ -68,11 +73,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 def main():
+    global DATA_DIRECTORY
     cli = sys.argv[1]
     root = pathlib.Path(tempfile.mkdtemp(prefix="cymodelhub-retry-"))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     (root / "data").mkdir()
+    DATA_DIRECTORY = str(root / "data")
     (root / "data" / "service.json").write_text(json.dumps(
         {"name": "CyModelHub", "port": server.server_address[1], "pid": os.getpid(), "token": TOKEN, "executable": ""}))
     environment = dict(os.environ, CYMODELHUB_DATA=str(root / "data"), CYMODELHUB_SERVICE=str(root / "no-service"))

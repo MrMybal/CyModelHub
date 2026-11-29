@@ -20,6 +20,7 @@ int main(int count, char** values) {
     if (count > 6) request.body = values[6];
     if (count > 7) request.bearer = values[7];
     modelhub::Json outcome;
+    const auto started = std::chrono::steady_clock::now();
     try {
         const auto response = modelhub::local_http(request);
         outcome = {{"status", response.status}, {"size", response.body.size()}};
@@ -31,6 +32,7 @@ int main(int count, char** values) {
     } catch (const modelhub::Failure& failure) {
         outcome = {{"error", failure.code}};
     }
+    outcome["elapsedSeconds"] = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     std::cout << outcome.dump(-1, ' ', false, modelhub::Json::error_handler_t::replace) << std::endl;
     return 0;
 }

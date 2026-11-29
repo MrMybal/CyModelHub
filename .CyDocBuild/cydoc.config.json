@@ -2,7 +2,7 @@
   "$comment": "SPDX-License-Identifier: GPL-3.0-only",
   "name": "CyModelHub",
   "logo": "assets/cymodelhub-icon.png",
-  "version": "0.1.2",
+  "version": "0.1.4",
   "defaultLocale": "en",
   "locales": [
     { "code": "en", "label": "English" },
@@ -11,6 +11,6 @@
   "homePage": "overview",
   "content": "manual",
   "assets": "assets",
-  "modules": ["image"],
+  "modules": ["image", "graph"],
   "out": "../Documentation"
 }

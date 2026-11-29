@@ -1,26 +1,73 @@
 ---
 id: overview
 title: Get started with CyModelHub
-description: Open CyModelHub, discover your installed models and find the file you need.
-section: CyModelHub
+description: Understand the shared catalogue and find your first model.
+section: Start here
 order: 0
-revision: 4
+previous:
+next: library#locations
+revision: 12
 # SPDX-License-Identifier: GPL-3.0-only
 ---
 
+CyModelHub keeps one local catalogue of your installed AI models. Register or
+download a model once and use its path in applications that support its format.
+The desktop app, scripts and other applications all query the same service.
+
+```diagram
+{
+  "type": "flow",
+  "title": "How a model is shared",
+  "description": "CyModelHub indexes the files in your locations. Applications ask the local service for the path and open the files themselves.",
+  "nodes": [
+    {
+      "id": "locations",
+      "label": "Model folders",
+      "x": 48,
+      "y": 10
+    },
+    {
+      "id": "service",
+      "label": "CyModelHub service",
+      "x": 48,
+      "y": 110
+    },
+    {
+      "id": "apps",
+      "label": "Your applications",
+      "x": 48,
+      "y": 210
+    }
+  ],
+  "edges": [
+    {
+      "from": "locations",
+      "to": "service",
+      "label": "Index files"
+    },
+    {
+      "from": "service",
+      "to": "apps",
+      "label": "Return paths"
+    }
+  ]
+}
+```
+
 ## Open CyModelHub {#start}
 
-CyModelHub keeps a catalogue of the AI models already on your computer. The desktop app,
-command line and client library use the same local service. Install or register a model
-once and other applications can ask for its path.
-
 With a Windows build, keep the installed files together and launch `CyModelHub.exe`.
-The desktop app starts the service as needed. Windows x64 is the verified platform for
-this version. Linux and macOS are targets that have yet to be built or tested.
+The desktop app starts the service as needed. Windows x64 and Ubuntu 24.04 x64 under WSL are built and tested.
+Linux desktop checks use Xvfb; macOS remains unverified.
+
+On Windows, drag the integrated title bar to move the window and drag its edges or
+corners to resize it. The buttons at the top right minimize, maximize or restore, and
+close the window.
 
 On Windows, select the CyModelHub icon near the clock and choose **Settings** to open
 the settings directly. The window’s close button hides it. Select **Open CyModelHub**
-to bring it back, or **Quit CyModelHub** to close the desktop app.
+to bring it back, or **Quit CyModelHub** to close the desktop app and stop its local
+service. If a job is running, wait for it to finish before quitting.
 
 CyModelHub starts beside the clock by default when you sign in to Windows. To turn this
 off, open **Settings** and disable **Start in the notification area at Windows sign-in**.
@@ -30,25 +77,34 @@ Use **F1** or **Settings → User manual (F1)** to open this manual. From a loca
 of the repository or installed files, you can also open `Documentation/Documentation.html`
 directly. Keep its `DocData` folder next to it.
 
-## Update the Windows app {#app-updates}
-
-Open **Settings → Application updates → Check for updates**. You can include or skip
-pre-releases. If a newer installer is available, choose **Download update**. After
-CyModelHub verifies the download, choose **Install update** to close the app and open
-the installer. Let running jobs finish first. The installer preserves your catalogue
-and settings.
-
-If you are using the portable 0.1.0 release, quit it from the notification area,
-wait for any jobs to finish, then run `CyModelHubCli stop` before opening the installer
-for the first time.
-
 ## Find your first model {#first-scan}
 
-1. Open **Locations** to see the model stores detected on this computer.
-2. Choose **Add… → Watch this folder** for a library stored elsewhere, or **Add this model**
-   to register a single file or pipeline directory.
-3. Choose **Scan** or press **F5** to refresh the catalogue. Select a model to see its
-   classification and file details.
+You’ll need a supported model file or pipeline folder on a drive you can access.
+If you’re starting with an empty library, [download a model](doc:install#download).
+
+```steps
+{
+  "items": [
+    {
+      "title": "Check the detected locations",
+      "body": "Open **Locations** and look for the folder that contains your models.",
+      "result": "The list shows the detected stores and any folders you already registered."
+    },
+    {
+      "title": "Register a folder or a model if needed",
+      "body": "Choose **Add… → Watch this folder** to catalogue a library, or **Add this model** for one file or pipeline folder.",
+      "result": "A watched folder appears in **Locations**. You can follow its scan in **Activity**.",
+      "troubleshooting": "If the folder is on another drive, [check that it is mounted](doc:troubleshoot#missing)."
+    },
+    {
+      "title": "Find the entry and copy its path",
+      "body": "Choose **Scan** or press **F5** to refresh. Search for a model, select it, then choose **File → Copy the path** in its details.",
+      "result": "You can paste the full path into an application that supports the model’s format.",
+      "troubleshooting": "Clear your search and filters or [check the model’s location](doc:troubleshoot#missing)."
+    }
+  ]
+}
+```
 
 ```image
 {"id":"model-list","src":"assets/models.png","alt":"The CyModelHub catalogue with the model list and the selected model’s details","controls":"minimal"}
@@ -61,3 +117,50 @@ for the first time.
 - [Download a model](doc:install#download)
 - [Connect scripts, clients and assistants](doc:integrate#cli)
 - [Troubleshoot the catalogue or service](doc:troubleshoot#missing)
+
+## Install and update the application {#app-updates}
+
+Open **Settings → Application updates → Check for updates**. CyInstaller shows the
+release notes and checks HTTPS downloads against SHA-256. This release uses GitHub
+mode, without a cryptographic release signature. Finish any running jobs before accepting.
+CyModelHub stops its local service, then CyInstaller replaces the files and restarts
+the application. Close the update window to keep using your current version.
+
+To move from Inno Setup or a portable build, quit CyModelHub from the notification area
+and run the CyInstaller offline setup in its separate default folder. Back up the data
+directory first. CyModelHub uses the same catalogue and settings after installation.
+Verify the new installation before removing the old one.
+
+If the installed engine is missing, run a trusted offline setup to repair or update your
+installation. Before uninstalling, turn off Windows sign-in launch in Settings and
+quit from the notification area. The standard uninstall keeps the catalogue and settings.
+
+### Linux and portable copies {#portable}
+
+Download the Windows installer, Linux .run/.deb, or complete `*-portable.zip` from
+[the public release](https://github.com/MrMybal/CyModelHub/releases/latest).
+Linux binaries require Ubuntu 24.04-compatible runtime libraries (glibc 2.39+, GCC 13
+libstdc++, libcurl) and a desktop display. Install the .deb with `sudo apt install ./CyModelHub-0.1.4-linux-x64.deb`;
+no publisher APT repository is added.
+
+A portable copy keeps its catalogue, preferences and model store in `UserData/data`.
+Keep `UserData` and `_cyinstall` with it when moving. Use **Settings → Application updates**
+or the included `CyInstallerUpdate` to update that copy. Portable payload ZIPs serve the updater;
+extract the complete portable ZIP for first use. Existing model paths stay unchanged.
+For an old plain ZIP, stop its service, back up the normal user data folder and explicitly
+copy the needed data into the new portable folder. Keep the backup until verified.
+
+An internal 0.1.3 copy that adopted Ed25519 cannot switch to GitHub mode through an ordinary
+update. Close its application and service, back up the data, then use the trusted offline
+setup in a separate empty folder and reuse the same data. Verify before removing the old copy.
+
+For an installed Ed25519 copy, first use its standard uninstaller while retaining data, then
+run the new offline setup. This retires the old registration; do not edit trust metadata to
+bypass its policy. For a managed portable copy, use a separate complete archive and explicitly
+transfer the backed-up user data.
+
+Models inside `UserData/data/models` follow a moved copy, including their catalogue IDs,
+tags and notes. External model locations keep their existing absolute paths.
+
+Before moving a copy, finish its jobs, quit the desktop, then run the bundled
+`CyModelHubCli stop-for-update` to stop its background service.

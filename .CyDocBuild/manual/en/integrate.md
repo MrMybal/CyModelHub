@@ -5,9 +5,118 @@ description: Look up model paths through the CLI, the C++ client, local HTTP or 
 section: Integration
 parent: overview
 order: 40
-revision: 2
+previous: install#progress
+next: troubleshoot#service
+revision: 4
 # SPDX-License-Identifier: GPL-3.0-only
 ---
+
+## Choose a connection {#connection}
+
+Use the [command line](doc:integrate#cli) for scripts, the [C++ client](doc:integrate#cpp)
+for a native application, or [MCP and local HTTP](doc:integrate#mcp) for assistants and
+other languages. Expand **Text view** below for the same choices with descriptions
+and links.
+
+```graph
+{
+  "id": "integration-paths",
+  "title": "Ways to use the shared catalogue",
+  "nodes": [
+    {
+      "id": "catalogue",
+      "title": "Shared catalogue",
+      "x": 0,
+      "y": 130,
+      "description": "Choose the interface that matches how you use the catalogue.",
+      "outputs": [
+        {
+          "id": "next",
+          "label": "Interfaces",
+          "type": "exec"
+        }
+      ]
+    },
+    {
+      "id": "cli",
+      "title": "Command line",
+      "description": "Find paths in a shell or script.",
+      "x": 340,
+      "y": 0,
+      "inputs": [
+        {
+          "id": "in",
+          "label": "Catalogue",
+          "type": "exec"
+        }
+      ],
+      "link": "doc:integrate#cli"
+    },
+    {
+      "id": "cpp",
+      "title": "C++ client",
+      "description": "Resolve a model or check exact files in an application.",
+      "x": 340,
+      "y": 135,
+      "inputs": [
+        {
+          "id": "in",
+          "label": "Catalogue",
+          "type": "exec"
+        }
+      ],
+      "link": "doc:integrate#cpp"
+    },
+    {
+      "id": "mcp",
+      "title": "MCP and HTTP",
+      "description": "Connect an assistant or call the local JSON API.",
+      "x": 340,
+      "y": 270,
+      "inputs": [
+        {
+          "id": "in",
+          "label": "Catalogue",
+          "type": "exec"
+        }
+      ],
+      "link": "doc:integrate#mcp"
+    }
+  ],
+  "links": [
+    {
+      "from": [
+        "catalogue",
+        "next"
+      ],
+      "to": [
+        "cli",
+        "in"
+      ]
+    },
+    {
+      "from": [
+        "catalogue",
+        "next"
+      ],
+      "to": [
+        "cpp",
+        "in"
+      ]
+    },
+    {
+      "from": [
+        "catalogue",
+        "next"
+      ],
+      "to": [
+        "mcp",
+        "in"
+      ]
+    }
+  ]
+}
+```
 
 ## Command line {#cli}
 
@@ -90,9 +199,21 @@ folder, and do not delete or rewrite a shared model: other applications use the 
 
 ## Assistants and local HTTP {#mcp}
 
-For an MCP client that supports HTTP, use **Settings → Copy the MCP configuration**.
-The copied configuration contains a local access token. Keep it private. A client that
-launches a stdio server can run the installed `CyModelHubMcp` executable instead.
+Use **Settings → MCP access profile** to select the access policy for AI clients.
+
+| Profile | HTTP access | Catalogue |
+| --- | --- | --- |
+| Local controlled | Local address | Read only |
+| Free local access | Local address | Read and modify |
+| Token only (default) | Local address and token | Read and modify |
+| Protected | Local address and token | Read only |
+
+With **Expose local MCP over HTTP** enabled, the service publishes its discovery
+record at `/.well-known/cymcp`. The record points to `/mcp` and tells clients
+whether a token is required. For manual setup, use **Copy the MCP configuration**.
+Keep the copied configuration private when it includes a token. A stdio client
+can launch the installed `CyModelHubMcp` executable. Its commands respect the
+selected catalogue permissions.
 
 Other languages can send JSON to `POST <url>/v1` with `Content-Type: application/json`
 and `Authorization: Bearer <token>`. The loopback URL and token are in your data folder's

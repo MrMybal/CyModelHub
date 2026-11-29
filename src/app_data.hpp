@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 namespace app {
@@ -34,7 +35,7 @@ struct Settings {
     std::string locale; // empty: follow the system
     std::string theme = "mid-grey";
     bool comfortable = true;
-    bool update_prereleases = true;
+    std::optional<bool> legacy_update_prereleases;
 };
 Settings load_settings();
 void save_settings(const Settings& settings);
@@ -59,6 +60,7 @@ class Data {
     std::condition_variable wake_;
     std::deque<Task> tasks_;
     std::deque<Finished> finished_;
+    std::optional<Done> shutdown_;
     std::shared_ptr<const Snapshot> snapshot_ = std::make_shared<Snapshot>();
     Filter filter_;
     bool reload_ = true, stop_ = false;
@@ -75,6 +77,8 @@ class Data {
     void refresh();
     // Run a request in the background; `done` is called later from pump(), on the caller's thread.
     void run(Action action, Done done = {});
+    // Ask the current service to stop. The worker exits on success so polling cannot restart it.
+    void stop_service(Done done);
     void pump();
 };
 } // namespace app

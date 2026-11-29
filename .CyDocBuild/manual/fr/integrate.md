@@ -5,9 +5,119 @@ description: Retrouvez les chemins des modèles via la ligne de commande, le cli
 section: Intégration
 parent: overview
 order: 40
-sourceRevision: 2
+previous: install#progress
+next: troubleshoot#service
+sourceRevision: 4
 # SPDX-License-Identifier: GPL-3.0-only
 ---
+
+## Choisir une interface {#connection}
+
+Utilisez la [ligne de commande](doc:integrate#cli) pour les scripts, le
+[client C++](doc:integrate#cpp) pour une application native ou
+[MCP et HTTP local](doc:integrate#mcp) pour les assistants et les autres langages.
+Développez la **Vue textuelle** ci-dessous pour retrouver ces choix, leurs descriptions
+et leurs liens.
+
+```graph
+{
+  "id": "integration-paths",
+  "title": "Les interfaces du catalogue partagé",
+  "nodes": [
+    {
+      "id": "catalogue",
+      "title": "Catalogue partagé",
+      "x": 0,
+      "y": 130,
+      "description": "Choisissez l’interface qui correspond à votre usage du catalogue.",
+      "outputs": [
+        {
+          "id": "next",
+          "label": "Interfaces",
+          "type": "exec"
+        }
+      ]
+    },
+    {
+      "id": "cli",
+      "title": "Ligne de commande",
+      "description": "Retrouvez des chemins depuis un terminal ou un script.",
+      "x": 340,
+      "y": 0,
+      "inputs": [
+        {
+          "id": "in",
+          "label": "Catalogue",
+          "type": "exec"
+        }
+      ],
+      "link": "doc:integrate#cli"
+    },
+    {
+      "id": "cpp",
+      "title": "Client C++",
+      "description": "Recherchez un modèle ou vérifiez ses fichiers dans une application.",
+      "x": 340,
+      "y": 135,
+      "inputs": [
+        {
+          "id": "in",
+          "label": "Catalogue",
+          "type": "exec"
+        }
+      ],
+      "link": "doc:integrate#cpp"
+    },
+    {
+      "id": "mcp",
+      "title": "MCP et HTTP",
+      "description": "Connectez un assistant ou appelez l’API JSON locale.",
+      "x": 340,
+      "y": 270,
+      "inputs": [
+        {
+          "id": "in",
+          "label": "Catalogue",
+          "type": "exec"
+        }
+      ],
+      "link": "doc:integrate#mcp"
+    }
+  ],
+  "links": [
+    {
+      "from": [
+        "catalogue",
+        "next"
+      ],
+      "to": [
+        "cli",
+        "in"
+      ]
+    },
+    {
+      "from": [
+        "catalogue",
+        "next"
+      ],
+      "to": [
+        "cpp",
+        "in"
+      ]
+    },
+    {
+      "from": [
+        "catalogue",
+        "next"
+      ],
+      "to": [
+        "mcp",
+        "in"
+      ]
+    }
+  ]
+}
+```
 
 ## Ligne de commande {#cli}
 
@@ -92,9 +202,21 @@ applications utilisent les mêmes fichiers.
 
 ## Assistants et HTTP local {#mcp}
 
-Pour un client MCP compatible HTTP, utilisez **Réglages → Copier la configuration MCP**.
-La configuration copiée contient un jeton d’accès local. Gardez-le privé. Un client qui
-lance un serveur stdio peut utiliser l’exécutable `CyModelHubMcp` installé.
+Dans **Réglages → Profil d’accès MCP**, choisissez les droits des assistants IA.
+
+| Profil | Accès HTTP | Catalogue |
+| --- | --- | --- |
+| Local contrôlé | Adresse locale | Lecture seule |
+| Accès local libre | Adresse locale | Lecture et modification |
+| Jeton seul (par défaut) | Adresse locale et jeton | Lecture et modification |
+| Protégé | Adresse locale et jeton | Lecture seule |
+
+Lorsque **Exposer le MCP local en HTTP** est activé, le service publie son annonce
+de découverte à l’adresse `/.well-known/cymcp`. Elle indique le chemin `/mcp` et
+précise si un jeton est requis. Pour une configuration manuelle, choisissez
+**Copier la configuration MCP**. Gardez la configuration copiée privée si elle
+contient un jeton. Un client stdio peut lancer `CyModelHubMcp`. Ses commandes
+respectent les droits choisis pour le catalogue.
 
 Dans les autres langages, envoyez du JSON à `POST <url>/v1` avec les en-têtes
 `Content-Type: application/json` et `Authorization: Bearer <token>`. L’URL de bouclage

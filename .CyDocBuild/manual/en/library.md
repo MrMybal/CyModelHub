@@ -5,7 +5,9 @@ description: Choose watched folders, register a single model and narrow down the
 section: Catalogue
 parent: overview
 order: 10
-revision: 1
+previous: overview#first-scan
+next: organize#classification
+revision: 2
 # SPDX-License-Identifier: GPL-3.0-only
 ---
 
@@ -18,6 +20,10 @@ The service starts scanning it. To refresh one location, use its scan button in 
 
 Use **Add this model** for an individual file or a Diffusers, Transformers or MLX pipeline
 folder outside watched locations. Registering an existing model leaves its files in place.
+
+To check whether a scan found a file, open **Activity** and wait for the scan to
+finish, then search by filename. If it is still missing, check the
+[location and filters](doc:troubleshoot#missing).
 
 ## Search and inspect {#search}
 

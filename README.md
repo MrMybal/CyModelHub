@@ -10,25 +10,31 @@
       <a href="README.md">English</a> · <a href="README.fr.md">Français</a>
     </td>
     <td width="400" align="center" valign="middle">
-      <img src="assets/branding/cymodelhub-icon.png" width="112" alt="CyModelHub logo"><br>
-      <h1>CyModelHub</h1>
+      <img src="assets/branding/cymodelhub-icon.png" width="112" alt="CyModelHub logo">
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>License</sub><br><a href="LICENSE"><strong>GPL-3.0-only</strong></a><br><sub>client library: <a href="LICENSE-MIT">MIT</a></sub></p>
-      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.1.2</strong></a><br><strong>IN DEVELOPMENT</strong></p>
-      <p><sub>Verified platform</sub><br><a href="https://github.com/MrMybal/CyModelHub/releases/latest">Windows x64 download</a></p>
+      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.1.4</strong></a><br><strong>IN DEVELOPMENT</strong></p>
+      <p><sub>Verified platform</sub><br><a href="https://github.com/MrMybal/CyModelHub/releases/latest">Windows / Linux x64 downloads</a></p>
     </td>
   </tr>
 </table>
+
+<h1 align="center">CyModelHub</h1>
 
 **One catalogue of the AI models installed on your computer, shared by every application.**
 Install a model once; every program that asks CyModelHub finds it, instead of downloading
 and storing its own copy.
 
-> **IN DEVELOPMENT · 0.1.2** — built and tested on Windows x64. The Linux and macOS code paths
-> are written but have not been compiled or run yet. See the [release notes](VERSION.md).
+> **IN DEVELOPMENT · 0.1.4** — built and tested on Windows x64 and Ubuntu 24.04 x64 under WSL.
+> Linux desktop checks use Xvfb. macOS has not been built. See the [release notes](VERSION.md).
 
 [![The model list with categories, and the record of the selected model](docs/screenshots/models.png)](docs/screenshots/models.png)
+
+Open the offline manual with **F1** or **Settings → User manual (F1)**. From a local
+copy, open the HTML in a browser and keep the `DocData` folder beside it.
+[Find your first model](Documentation/Documentation.html#/en/overview/first-scan) ·
+[Troubleshoot](Documentation/Documentation.html#/en/troubleshoot/missing)
 
 ## What it does
 
@@ -129,8 +135,9 @@ folder (`url`, `token`), then `POST <url>/v1` with `Authorization: Bearer <token
 
 ## Use it from an AI assistant (MCP)
 
-In the application, **Settings → Copy the MCP configuration** gives the HTTP configuration,
-token included. For a client that launches a command, point it at `CyModelHubMcp`:
+**Settings → MCP access profile** controls authentication and whether assistants can
+change the catalogue. **Copy the MCP configuration** includes a token when the profile
+requires one. For a client that launches a command, point it at `CyModelHubMcp`:
 
 ```json
 { "mcpServers": { "cymodelhub": { "command": "/path/to/CyModelHubMcp" } } }
@@ -157,25 +164,60 @@ file next to the others: it appears in **Settings → Language**.
 
 ---
 
-## Installation
+## Install on Windows
 
-Download and run the Windows x64 installer from the [latest release](https://github.com/MrMybal/CyModelHub/releases/latest).
-The installer sets up CyModelHub for the current user and creates a Start menu shortcut.
-The service starts when needed. Open
-**Settings** from the CyModelHub icon in the Windows notification area to go straight to the
-settings. Press **F1** or choose **Settings → User manual (F1)**
-to open the bilingual offline manual. You can also open
-[Documentation.html](Documentation/Documentation.html#/en/overview) from a local copy of the
-repository or the installed folder. Keep `DocData` beside the HTML file.
+Download the Windows x64 offline setup from the [latest release](https://github.com/MrMybal/CyModelHub/releases/latest).
 
-If you are using the portable 0.1.0 build, quit it from the notification
-area and run `CyModelHubCli stop` after any jobs finish, then run the installer.
-In 0.1.1 or later, open **Settings → Application updates → Check for updates** to find
-newer installers on GitHub. CyModelHub checks the download against GitHub’s SHA-256
-digest before offering to run it. Updates preserve your catalogue and settings.
+For the first upgrade from Inno Setup or a portable build, let running jobs finish, quit
+CyModelHub from the notification area, and run the CyInstaller setup into its new
+default folder. Keep a backup of `%LOCALAPPDATA%\CyModelHub` and any custom data folder.
+Open the new installation and verify your catalogue before removing the old application
+files. Keep the shared data folder. If you used `--data`, launch the new copy with
+the same folder.
+
+For subsequent releases, open **Settings → Application updates → Check for updates**.
+CyInstaller shows the release notes, checks HTTPS downloads against SHA-256 and restarts CyModelHub.
+Pause or close the update window to keep using the current version. If the engine is missing,
+use a trusted offline setup to repair the installation.
 
 Starting with 0.1.2, CyModelHub launches beside the clock by default when you sign in
 to Windows. You can turn this off in **Settings**.
+
+## Linux and portable downloads
+
+All distributions are available in [release 0.1.4](https://github.com/MrMybal/CyModelHub/releases/tag/v0.1.4):
+
+| Platform | Installer | Portable archive |
+| --- | --- | --- |
+| Windows x64 | [Offline .exe](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-win-x64-setup.exe) | [Portable ZIP](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-win-x64-portable.zip) |
+| Linux x64 (Ubuntu 24.04+) | [.run](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-linux-x64-setup.run) · [.deb](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-linux-x64.deb) | [Portable ZIP](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-linux-x64-portable.zip) |
+
+Install the Debian package with `sudo apt install ./CyModelHub-0.1.4-linux-x64.deb`.
+No publisher APT repository is added. Linux builds require glibc 2.39+, libstdc++ from GCC 13+,
+libcurl and a desktop display; other distributions are unverified.
+
+Extract a complete `*-portable.zip`, then launch CyModelHub. Its catalogue, preferences and
+model store stay in `UserData/data`. Keep `UserData` and `_cyinstall` with the copy when moving it.
+Use Settings or the included `CyInstallerUpdate` to update that copy. The `*-portable-payload.zip`
+files are updater inputs. Older ZIP copies used the normal user data folder; back it up and
+copy its useful data explicitly into `UserData/data` with the old service stopped. Model
+paths are retained; models outside the portable folder stay at their original locations.
+Portable copies do not register Windows sign-in startup automatically.
+Models in `UserData/data/models` follow the copy with their catalogue IDs, tags and notes;
+model locations outside that data directory keep their original paths.
+
+Updates use the public GitHub repository, HTTPS and SHA-256, without a cryptographic release
+signature. An internal 0.1.3 installation that adopted Ed25519 needs the manual offline setup
+migration described in [release notes](VERSION.md); its updater rejects a trust downgrade.
+
+
+For an internal Ed25519 **installed** copy, use its standard uninstaller with data retained
+before running the new offline setup; this retires its old registration. Do not edit or
+remove trust files by hand. For a managed portable copy, extract the new complete archive
+into a separate folder and explicitly transfer the backed-up user data.
+
+Before moving a copy, finish its jobs, quit the desktop, then stop its service with
+`.\CyModelHubCli.exe stop-for-update` (Windows) or `./CyModelHubCli stop-for-update` (Linux).
 
 ## Build
 
@@ -207,7 +249,7 @@ its own notice in `Documentation/DocData/`.
 
 | Component | License | Use |
 | --- | --- | --- |
-| [CyUI](https://github.com/MrMybal/CyUI) | [MIT](https://github.com/MrMybal/CyUI/blob/e8ccec0a96ed820fc46e86059e010efafcef687e/LICENSE) | Desktop UI components |
+| [CyUI](https://github.com/MrMybal/CyUI) | [MIT](https://github.com/MrMybal/CyUI/blob/1e9ed1f5fb6981fb54644184766c44a3cb93691e/LICENSE) | Desktop UI components |
 | [Dear ImGui](https://github.com/ocornut/imgui) | [MIT](https://github.com/ocornut/imgui/blob/master/LICENSE.txt) | Immediate-mode UI and SDL3 backends |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | [OFL-1.1](https://github.com/JetBrains/JetBrainsMono/blob/master/OFL.txt) | Monospaced font supplied by CyUI |
 | [SDL3](https://github.com/libsdl-org/SDL) | [Zlib](https://github.com/libsdl-org/SDL/blob/683181b47cfabd293e3ea409f838915b8297a4fd/LICENSE.txt) | Desktop window, input and rendering |
@@ -215,6 +257,6 @@ its own notice in `Documentation/DocData/`.
 | [nlohmann/json](https://github.com/nlohmann/json) | [MIT](third_party/nlohmann/LICENSE.MIT) | JSON types and serialization; copy in `third_party/nlohmann` |
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib) | [MIT](https://github.com/yhirose/cpp-httplib/blob/master/LICENSE) | Local HTTP server of the service, via CyMCPSDK |
 | [PicoSHA2](https://github.com/okdshin/PicoSHA2) | [MIT](https://github.com/okdshin/PicoSHA2/blob/master/LICENSE) | SHA-256 verification |
-| [CyDoc](https://github.com/MrMybal/CyDoc) | [MIT](Documentation/DocData/CyDoc.LICENSE.txt) | Offline documentation generator and reader |
-| [Inno Setup](https://jrsoftware.org/isinfo.php) | [Inno Setup license](https://github.com/jrsoftware/issrc/blob/is-6_7_4/license.txt) | Windows installer and uninstaller |
+| [CyDoc 0.2.0](https://github.com/MrMybal/CyDoc/tree/9837f81) | [MIT](Documentation/DocData/CyDoc.LICENSE.txt) | Offline documentation generator and reader |
+| [CyInstaller](https://github.com/MrMybal/CyInstaller) | [MIT](.cyinstaller/CyInstaller-MIT.txt) | Windows/Linux setup and GitHub updates |
 | Microsoft Visual C++ Runtime | [Microsoft redistribution terms](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170) | x64 runtime DLLs shipped with the Windows installer |
