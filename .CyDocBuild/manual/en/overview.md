@@ -6,7 +6,7 @@ section: Start here
 order: 0
 previous:
 next: library#locations
-revision: 13
+revision: 14
 # SPDX-License-Identifier: GPL-3.0-only
 ---
 
@@ -161,7 +161,7 @@ quit from the notification area. The standard uninstall keeps the catalogue and 
 Download the Windows installer, Linux .run/.deb, or complete `*-portable.zip` from
 [the public release](https://github.com/MrMybal/CyModelHub/releases/latest).
 Linux binaries require Ubuntu 24.04-compatible runtime libraries (glibc 2.39+, GCC 13
-libstdc++, libcurl) and a desktop display. Install the .deb with `sudo apt install ./CyModelHub-0.1.4-linux-x64.deb`;
+libstdc++, libcurl) and a desktop display. Install the .deb with `sudo apt install ./CyModelHub-0.1.5-linux-x64.deb`;
 no publisher APT repository is added.
 
 A portable copy keeps its catalogue, preferences and model store in `UserData/data`.

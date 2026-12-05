@@ -225,7 +225,9 @@ class Client {
     // After a network error or a timeout the request is sent again once, but only when that
     // cannot repeat an effect: it never left this program, the operation only reads, or the
     // arguments carry an "idempotencyKey". Otherwise the error reaches the caller.
-    Json invoke(const std::string& operation, const Json& arguments = Json::object());
+    // Cancellation stops waiting and prevents retries; an already accepted mutation may finish.
+    Json invoke(const std::string& operation, const Json& arguments = Json::object(),
+                std::function<bool()> cancelled = {});
     // Catalogue of the operations with their JSON schemas.
     Json describe();
     // Wait for a background job. Returns its final record; `progress` sees each update.

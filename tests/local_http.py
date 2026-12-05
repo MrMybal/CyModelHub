@@ -93,10 +93,12 @@ def main():
     port = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    def ask(path, method="GET", timeout=5000, limit=64 * 1024 * 1024, body=None, bearer=None, to=None):
+    def ask(path, method="GET", timeout=5000, limit=64 * 1024 * 1024, body=None, bearer=None, to=None, cancel_ms=None):
         command = [probe, str(to or port), method, path, str(timeout), str(limit)]
         if body is not None:
             command += [body] + ([bearer] if bearer else [])
+        if cancel_ms is not None:
+            command = command[:6] + [body or "", bearer or "", str(cancel_ms)]
         started = time.monotonic()
         output = subprocess.run(command, capture_output=True, text=True, timeout=60).stdout
         try:
@@ -148,6 +150,8 @@ def main():
         reply, elapsed = ask(path, timeout=400)
         check(reply == {"error": "Timeout"}, f"{path} times out: {reply}")
         check(elapsed < 2, f"{path} gives up at the deadline ({elapsed:.1f} s)")
+        reply, elapsed = ask(path, timeout=5000, cancel_ms=150)
+        check(reply == {"error": "Cancelled"} and elapsed < 1.5, f"{path} cancels promptly: {reply}")
 
     # A port nobody listens on.
     closed = socket.socket()

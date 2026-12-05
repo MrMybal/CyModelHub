@@ -191,8 +191,14 @@ int main(int argc, char** argv) {
         const auto bearer = configuration.at("headers").at("Authorization").get<std::string>();
         cymcp::McpClient http(configuration.at("url").get<std::string>(), bearer.substr(7));
         http.connect();
-        check(http.list_tools().size() >= 20, "MCP HTTP lists the tools");
-        const auto listed = payload(http.call_tool("models_list", {{"modality", "text"}}));
+        check(http.list_tools().size() == (CYMODELHUB_TEST_CODE_MODE ? 6 : 5), "MCP HTTP lists the default gateway tools");
+        const auto documents = payload(http.call_tool("cy_tools_search", {{"view", "documentation"}}));
+        check(documents.value("total_documents", 0) == 4, "documentation index is enabled by default");
+#if CYMODELHUB_TEST_CODE_MODE
+        const auto composed = payload(http.call_tool("cy_tools_execute", {{"code", "return (await tools.call('hub.status')).name;"}}));
+        check(composed.at("calls") == 1 && composed.at("result") == "CyModelHub", "Code Mode is enabled by default");
+#endif
+        const auto listed = payload(http.call_tool("cy_tools_call", {{"name", "models.list"}, {"arguments", {{"modality", "text"}}}}));
         check(listed.value("total", 0) == 1, "MCP HTTP tool call");
         bool refused = false;
         try {
@@ -210,7 +216,7 @@ int main(int argc, char** argv) {
         cymcp::McpClient stdio(process);
         stdio.connect();
         check(stdio.list_tools().size() == http.list_tools().size(), "MCP stdio exposes the same tools");
-        const auto where = payload(stdio.call_tool("models_resolve", {{"query", "style"}}));
+        const auto where = payload(stdio.call_tool("cy_tools_call", {{"name", "models.resolve"}, {"arguments", {{"query", "style"}}}}));
         check(where.value("found", false), "MCP stdio tool call");
 
         hub.invoke("hub_shutdown");

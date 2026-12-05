@@ -7,7 +7,7 @@ parent: overview
 order: 40
 previous: install#progress
 next: troubleshoot#service
-sourceRevision: 4
+sourceRevision: 6
 # SPDX-License-Identifier: GPL-3.0-only
 ---
 
@@ -217,6 +217,26 @@ précise si un jeton est requis. Pour une configuration manuelle, choisissez
 **Copier la configuration MCP**. Gardez la configuration copiée privée si elle
 contient un jeton. Un client stdio peut lancer `CyModelHubMcp`. Ses commandes
 respectent les droits choisis pour le catalogue.
+
+Les assistants découvrent les fonctions avec `cy_tools_search`, chargent le schéma
+choisi avec `cy_tools_describe`, puis l'appellent via `cy_tools_call`. La recherche
+`{"view":"categories"}` affiche les comptes des catégories ;
+`{"category":"models","query":"list"}` limite les résultats. Les noms MCP
+utilisent des points, comme `models.list` ; le CLI et l'API C++ gardent `models_list`.
+
+Pour les réponses volumineuses, fournissez `grep` avec un texte littéral, une limite
+et des lignes de contexte. Continuez la lecture du résultat conservé avec
+`cy_resources_grep`, son URI et son curseur. La commande est exécutée une seule fois,
+même si vous lisez plusieurs pages.
+
+L'index documentaire et Code Mode sont activés par défaut. Les intégrations
+avancées peuvent les configurer ou les désactiver dans
+`mcp-gateway.json`, dans le dossier de données. L'index se découvre avec
+`cy_tools_search` et `view:"documentation"` ; seules les entrées marquées `readable`
+sont lisibles par MCP. Code Mode nécessite une compilation avec le module
+facultatif, puis expose `cy_tools_execute` pour composer des appels et ne renvoyer
+que les valeurs choisies. Les deux capacités conservent le profil d'accès sélectionné. Une compilation sans
+le module Code Mode conserve la découverte, le grep et l'index documentaire.
 
 Dans les autres langages, envoyez du JSON à `POST <url>/v1` avec les en-têtes
 `Content-Type: application/json` et `Authorization: Bearer <token>`. L’URL de bouclage

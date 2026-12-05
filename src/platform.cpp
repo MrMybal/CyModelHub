@@ -35,6 +35,17 @@
 #endif
 
 namespace modelhub {
+std::string local_file_url(const fs::path& path) {
+    const auto bytes = fs::absolute(path).generic_u8string();
+    std::string url = bytes.starts_with(u8"//") ? "file:" : bytes.starts_with(u8"/") ? "file://" : "file:///";
+    constexpr char hex[] = "0123456789ABCDEF";
+    for (const unsigned char c : bytes) {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+            c == '/' || c == ':' || c == '-' || c == '_' || c == '.' || c == '~') url += static_cast<char>(c);
+        else { url += '%'; url += hex[c >> 4]; url += hex[c & 15]; }
+    }
+    return url;
+}
 fs::path from_utf8(std::string_view value) {
     return fs::path(std::u8string(value.begin(), value.end()));
 }
@@ -348,12 +359,14 @@ bool sockets_ready() { return true; }
 using Deadline = std::chrono::steady_clock::time_point;
 
 // Wait until the socket can be written to or read from. False when the deadline passes first.
-bool wait_socket(Socket socket, bool writing, Deadline deadline) {
+bool wait_socket(Socket socket, bool writing, Deadline deadline, const std::function<bool()>& cancelled = {}) {
     for (;;) {
+        if (cancelled && cancelled()) throw Failure("Cancelled", "The local request was cancelled", true);
         const auto left =
             std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now())
                 .count();
         if (left <= 0) return false;
+        const auto slice = cancelled ? std::min<long long>(left, 50) : left;
 #ifdef _WIN32
         // A refused connection is reported in the third set.
         fd_set ready, failed;
@@ -361,13 +374,14 @@ bool wait_socket(Socket socket, bool writing, Deadline deadline) {
         FD_ZERO(&failed);
         FD_SET(socket, &ready);
         FD_SET(socket, &failed);
-        timeval wait{static_cast<long>(left / 1000), static_cast<long>(left % 1000 * 1000)};
-        return select(0, writing ? nullptr : &ready, writing ? &ready : nullptr, &failed, &wait) > 0;
+        timeval wait{static_cast<long>(slice / 1000), static_cast<long>(slice % 1000 * 1000)};
+        const auto result = select(0, writing ? nullptr : &ready, writing ? &ready : nullptr, &failed, &wait);
+        if (result != 0) return result > 0;
 #else
         pollfd entry{socket, static_cast<short>(writing ? POLLOUT : POLLIN), 0};
-        const int result = poll(&entry, 1, static_cast<int>(std::min<long long>(left, INT_MAX)));
+        const int result = poll(&entry, 1, static_cast<int>(std::min<long long>(slice, INT_MAX)));
         if (result < 0 && errno == EINTR) continue;
-        return result > 0;
+        if (result != 0) return result > 0;
 #endif
     }
 }
@@ -415,6 +429,11 @@ bool loopback_port_taken(int port) {
 }
 
 LocalResponse local_http(const LocalRequest& request) {
+    const auto check_cancelled = [&] {
+        if (request.cancelled && request.cancelled())
+            throw Failure("Cancelled", "The local request was cancelled", true);
+    };
+    check_cancelled();
     const auto unsafe = [](const std::string& text) {
         return text.find_first_of("\r\n") != std::string::npos;
     };
@@ -451,7 +470,7 @@ LocalResponse local_http(const LocalRequest& request) {
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (::connect(socket, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0) {
         if (!pending()) throw Failure("NetworkError", "The local service refused the connection");
-        if (!wait_socket(socket, true, deadline))
+        if (!wait_socket(socket, true, deadline, request.cancelled))
             throw Failure("Timeout", "The local service did not answer in time");
         int error = 0;
 #ifdef _WIN32
@@ -480,13 +499,14 @@ LocalResponse local_http(const LocalRequest& request) {
     const int send_flags = 0;
 #endif
     for (std::size_t sent = 0; sent < message.size();) {
+        check_cancelled();
         const auto chunk = std::min<std::size_t>(message.size() - sent, std::size_t{1} << 20);
         const auto count = ::send(socket, message.data() + sent, static_cast<Length>(chunk), send_flags);
         if (count > 0) {
             sent += static_cast<std::size_t>(count);
         } else if (!pending()) {
             throw Failure("NetworkError", "The local service closed the connection", true);
-        } else if (!wait_socket(socket, true, deadline)) {
+        } else if (!wait_socket(socket, true, deadline, request.cancelled)) {
             throw Failure("Timeout", "The local service did not answer in time", true);
         }
     }
@@ -498,11 +518,12 @@ LocalResponse local_http(const LocalRequest& request) {
     bool chunked = false, decoded = false;
     char buffer[16384];
     for (bool complete = false; !complete;) {
+        check_cancelled();
         const auto count = ::recv(socket, buffer, static_cast<Length>(sizeof(buffer)), 0);
         if (count == 0) break;
         if (count < 0) {
             if (!pending()) throw Failure("NetworkError", "The local service closed the connection", true);
-            if (!wait_socket(socket, false, deadline))
+            if (!wait_socket(socket, false, deadline, request.cancelled))
                 throw Failure("Timeout", "The local service did not answer in time", true);
             continue;
         }

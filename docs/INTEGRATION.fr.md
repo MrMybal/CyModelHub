@@ -287,6 +287,25 @@ outil décompresse. CyModelHub ne les décompresse pas : pour ces modèles, l'ap
 télécharge et décompresse comme aujourd'hui, puis enregistre le dossier (`models_register`).
 Les autres applications le trouvent ensuite avec `models_check`.
 
+## Découverte et composition MCP
+
+HTTP `/mcp` et le stdio `CyModelHubMcp` exposent ToolGateway, ou CodeModeGateway en
+option. Recherchez les catégories et fonctions avec `cy_tools_search`, chargez le
+schéma utile avec `cy_tools_describe`, puis appelez via `cy_tools_call`. Le premier
+souligné devient un point en MCP (`models_check` → `models.check`) ; les noms et
+schémas C++/HTTP `/v1`/CLI sont conservés. Le relais utilise cette bibliothèque
+cliente pour les appels au catalogue. Les opérations d'administration du profil
+d'accès et d'arrêt restent réservées à l'API de l'application.
+
+Le grep natif conserve le résultat d'une commande pour le lire avec contexte et
+pagination, sans rejouer la commande. Code Mode compose les appels dans le processus
+hôte. L'index documentaire facultatif annonce les liens et les ressources lisibles
+enregistrées explicitement. Code Mode et l'index sont activés par défaut et peuvent être désactivés explicitement
+dans la configuration du gateway. Voir
+[la configuration et les exemples MCP](MCP.fr.md).
+`Client::invoke(nom,args,cancelled)` accepte un callback d'annulation facultatif ;
+cesser d'attendre ne revient pas sur une écriture acceptée et n'annule pas une tâche partagée.
+
 ## Identifiants
 
 - `token` (pour les téléchargements protégés) est envoyé à l'origine de l'adresse pour laquelle

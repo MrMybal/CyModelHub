@@ -6,7 +6,7 @@ section: Prise en main
 order: 0
 previous:
 next: library#locations
-sourceRevision: 13
+sourceRevision: 14
 # SPDX-License-Identifier: GPL-3.0-only
 ---
 
@@ -168,7 +168,7 @@ Téléchargez le setup Windows, le .run/.deb Linux ou le `*-portable.zip` comple
 [la release publique](https://github.com/MrMybal/CyModelHub/releases/latest).
 Les binaires Linux nécessitent des bibliothèques compatibles Ubuntu 24.04 (glibc 2.39+,
 libstdc++ GCC 13, libcurl) et un affichage de bureau. Installez le .deb avec
-`sudo apt install ./CyModelHub-0.1.4-linux-x64.deb` ; aucun dépôt APT éditeur n’est ajouté.
+`sudo apt install ./CyModelHub-0.1.5-linux-x64.deb` ; aucun dépôt APT éditeur n’est ajouté.
 
 Une copie portable conserve catalogue, réglages et modèles locaux dans `UserData/data`.
 Gardez `UserData` et `_cyinstall` avec elle lors d’un déplacement. Utilisez **Réglages → Mises à jour

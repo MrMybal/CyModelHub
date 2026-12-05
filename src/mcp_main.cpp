@@ -8,6 +8,8 @@
 
 #include "platform.hpp"
 #include "mcp_access.hpp"
+#include "mcp_gateway.hpp"
+#include "insight_session.hpp"
 #include <cymcp/mcp.hpp>
 #include <iostream>
 #ifdef _WIN32
@@ -40,7 +42,7 @@ int run(const std::vector<std::string>& arguments) {
         std::cout << client.mcp_configuration().dump(2) << std::endl; // flushed before the process exits
         return 0;
     }
-    cymcp::Registry tools(cymcp::Policy::allow_all());
+    auto tools = std::make_shared<cymcp::Registry>(cymcp::Policy::allow_all());
     const auto catalogue = client.describe(); // kept alive for the loop below
     for (const auto& operation : catalogue.at("operations")) {
         cymcp::Operation tool;
@@ -52,8 +54,9 @@ int run(const std::vector<std::string>& arguments) {
         if (const auto hints = operation.find("annotations"); hints != operation.end() && hints->is_object())
             tool.read_only = hints->value("readOnlyHint", false);
         tool.handler = [&client, name = tool.name, read_only = tool.read_only](const cymcp::Json& args,
-                                                                             const cymcp::CallContext&) {
+                                                                             const cymcp::CallContext& context) {
             try {
+                context.cancellation.check();
                 if (!read_only) {
                     try {
                         if (client.invoke("mcp_access_get").value("readOnly", false))
@@ -62,18 +65,23 @@ int run(const std::vector<std::string>& arguments) {
                         if (error.code != "UnknownOperation") throw;
                     }
                 }
-                return client.invoke(name, args);
+                return client.invoke(name, args, [&context] { return context.cancellation.cancelled() ||
+                    cymcp::Clock::now() >= context.cancellation.deadline; });
             } catch (const cymodelhub::Error& error) {
                 throw cymcp::Error(error.code, error.what());
             }
         };
-        tools.add(std::move(tool));
+        tool.name = modelhub::mcp_operation_name(std::move(tool.name));
+        tools->add(std::move(tool));
     }
 #ifdef _WIN32
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
-    cymcp::McpServer(tools, "CyModelHub").serve_stdio(std::cin, std::cout);
+    modelhub::McpGateway gateway(tools, options.data_directory.empty() ? modelhub::data_path() : options.data_directory);
+    cymcp::McpServerOptions server_options;
+    server_options.resources = gateway.resources();
+    cymcp::McpServer(gateway.tools(), "CyModelHub", server_options).serve_stdio(std::cin, std::cout);
     return 0;
 }
 } // namespace
@@ -87,6 +95,8 @@ int main(int argc, char** argv) {
     const std::vector<std::string> arguments(argv, argv + argc);
 #endif
     try {
+        modelhub::InsightSession insight("CYMODELHUB_MCP_TRACE_FILE");
+        CYMCP_INSIGHT_SCOPE("CyModelHub/Mcp/Run");
         return run(arguments);
     } catch (const std::exception& error) {
         std::cerr << cymcp::redact_error_message(error.what()) << '\n';

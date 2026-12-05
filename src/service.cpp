@@ -6,6 +6,7 @@
 #include "installs.hpp"
 #include "package.hpp"
 #include "scanner.hpp"
+#include "mcp_gateway.hpp"
 
 #include <algorithm>
 #include <cymcp/http.hpp>
@@ -280,6 +281,7 @@ std::shared_ptr<cymcp::Registry> make_registry(std::shared_ptr<Hub> hub, bool fo
                 throw Error("OperationFailed", system_text(error.what()));
             }
         };
+        if (for_mcp) operation.name = mcp_operation_name(std::move(operation.name));
         registry->add(std::move(operation));
     };
     add({"mcp_access_get", "Read the local MCP access profile and its effective settings.",

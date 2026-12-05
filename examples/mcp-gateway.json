@@ -1,0 +1,5 @@
+{
+  "$comment": "SPDX-License-Identifier: GPL-3.0-only. Copy to <data>/mcp-gateway.json, then restart service and relay.",
+  "codeMode": true,
+  "documentation": {"enabled": true}
+}

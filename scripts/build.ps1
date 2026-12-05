@@ -13,9 +13,17 @@ param(
     [ValidateSet('Release', 'Debug', 'RelWithDebInfo')][string]$Config = 'Release',
     [switch]$NoApp,
     [switch]$NoTests,
+    [switch]$SkipTestRun,
+    [switch]$CodeMode = $true,
+    [switch]$Insight,
+    [string]$BuildDir = '',
+    [ValidateRange(1,64)][int]$TestJobs = 4,
     [string]$SDKRoot = '',
     [string]$CyUIRoot = '',
-    [string]$SDLRoot = ''
+    [string]$SDLRoot = '',
+    [string]$CurlRoot = '',
+    [string]$QuickJSRoot = '',
+    [string]$CyInsightRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,8 +47,13 @@ function Resolve-Checkout([string]$explicit, [string[]]$candidates) {
     return ''
 }
 
-$build = Join-Path $root "build\$($Config.ToLower())"
+$build = if ($BuildDir) { [IO.Path]::GetFullPath((Join-Path $root $BuildDir)) } else { Join-Path $root "build\$($Config.ToLower())" }
 $arguments = @('-S', $root, '-B', $build, '-G', 'Ninja', "-DCMAKE_BUILD_TYPE=$Config", "-DCMAKE_MAKE_PROGRAM=$ninja")
+$arguments += "-DCYMODELHUB_CODE_MODE=$(if ($CodeMode) { 'ON' } else { 'OFF' })"
+$arguments += "-DCYMODELHUB_INSIGHT=$(if ($Insight) { 'ON' } else { 'OFF' })"
+if ($CurlRoot) { $arguments += "-DCURL_ROOT=$((Resolve-Path -LiteralPath $CurlRoot).Path -replace '\\', '/')" }
+if ($QuickJSRoot) { $arguments += "-DCYMCP_QUICKJS_SOURCE_DIR=$((Resolve-Path -LiteralPath $QuickJSRoot).Path -replace '\\', '/')" }
+if ($CyInsightRoot) { $arguments += "-DFETCHCONTENT_SOURCE_DIR_CYINSIGHTLIB=$((Resolve-Path -LiteralPath $CyInsightRoot).Path -replace '\\', '/')" }
 $sdk = Resolve-Checkout $SDKRoot @('CyMCPSDK')
 if ($sdk) { $arguments += "-DFETCHCONTENT_SOURCE_DIR_CYMCPSDK=$($sdk -replace '\\', '/')" }
 if ($NoApp) {
@@ -58,7 +71,7 @@ $arguments += "-DCYMODELHUB_BUILD_TESTS=$(if ($NoTests) { 'OFF' } else { 'ON' })
 
 $quoted = ($arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
 $commands = "`"$vcvars`" >nul 2>&1 &&`"$cmake`" $quoted && `"$cmake`" --build `"$build`" --parallel"
-if (-not $NoTests) { $commands += " && `"$ctest`" --test-dir `"$build`" --output-on-failure --no-tests=error" }
+if (-not $NoTests -and -not $SkipTestRun) { $commands += " && `"$ctest`" --test-dir `"$build`" --parallel $TestJobs --output-on-failure --no-tests=error" }
 $env:VSLANG = '1033'
 cmd /c $commands
 if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE." }

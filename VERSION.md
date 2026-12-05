@@ -2,6 +2,17 @@
 
 [Français](VERSION.fr.md)
 
+## 0.1.5 — MCP discovery and embedded Code Mode
+
+- Enable embedded Code Mode and the on-demand documentation index by default, on HTTP and stdio.
+- Upgrade to CyMCPSDK 0.8.0 with its upstream HTTP parallel-load fix; remove the old local patch.
+- Discover categories and function counts, load selected schemas and filter retained results with native paginated grep.
+- Compose API calls in QuickJS-NG inside the host process, with the original access policies, schemas and cooperative cancellation.
+- Expose the bundled AI guide and API/integration references as lazy readable resources, plus the full CyDoc manual link.
+- Keep explicit opt-outs and builds without Code Mode. The MIT client remains self-contained.
+- Offer optional shared CyInsightLib tracing with static labels and no arguments, scripts, documentation links or results.
+- Build, test and package this update locally on Windows x64 and Ubuntu 24.04 x64 under WSL; Linux desktop startup is checked with Xvfb. No GitHub Actions workflow is used.
+
 ## 0.1.4 — Windows, Linux and portable releases
 
 Packaging correction (2026-11-29): the proposed per-user folder is now `CyModelHub`,

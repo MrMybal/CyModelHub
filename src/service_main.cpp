@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "resident.hpp"
+#include "insight_session.hpp"
 
 #include <csignal>
 #include <iostream>
@@ -72,6 +73,8 @@ int main(int argc, char** argv) {
     const std::vector<std::string> arguments(argv, argv + argc);
 #endif
     try {
+        modelhub::InsightSession insight("CYMODELHUB_SERVICE_TRACE_FILE");
+        CYMCP_INSIGHT_SCOPE("CyModelHub/Service/Run");
         return run(arguments);
     } catch (const std::exception& error) {
         std::cerr << cymcp::redact_error_message(error.what()) << '\n';

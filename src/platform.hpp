@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <stdexcept>
@@ -36,6 +37,7 @@ class Failure : public std::runtime_error {
 
 fs::path from_utf8(std::string_view value);
 std::string to_utf8(const fs::path& path);
+std::string local_file_url(const fs::path& path); // absolute file URI with UTF-8 percent encoding
 std::string lower(std::string value); // ASCII only
 // Text coming from the operating system (error messages, exception texts) as valid UTF-8.
 // On Windows such text is in the system code page; elsewhere invalid bytes are replaced.
@@ -68,6 +70,7 @@ struct LocalRequest {
     std::string bearer; // access token, empty for none
     std::chrono::milliseconds timeout{60000};
     std::size_t max_response_bytes = std::size_t{64} * 1024 * 1024;
+    std::function<bool()> cancelled; // cooperative; no dependency on a transport SDK
 };
 struct LocalResponse {
     int status = 0;

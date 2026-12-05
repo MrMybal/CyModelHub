@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 
 
-def verify(service):
+def verify(service, code_mode):
     with tempfile.TemporaryDirectory(prefix="cymodelhub-mcp-") as scratch:
         root = Path(scratch)
         home, data = root / "home", root / "data"
@@ -81,9 +81,9 @@ def verify(service):
                 send("/mcp", {"jsonrpc": "2.0", "method": "notifications/initialized"}, session)
                 _, available, _ = send("/mcp", {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, session)
                 names = {tool["name"] for tool in available["result"]["tools"]}
-                assert "models_list" in names and "mcp_access_set" not in names
+                assert "cy_tools_call" in names and len(names) == (6 if code_mode else 5)
                 call = {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                        "params": {"name": "scan_start", "arguments": {}}}
+                        "params": {"name": "cy_tools_call", "arguments": {"name": "scan.start", "arguments": {}}}}
                 _, scanned, _ = send("/mcp", call, session)
                 denied = "error" in scanned or scanned["result"].get("isError", False)
                 assert denied == read_only, profile
@@ -101,4 +101,4 @@ def verify(service):
 
 
 if __name__ == "__main__":
-    verify(sys.argv[1])
+    verify(sys.argv[1], sys.argv[2] == "ON")

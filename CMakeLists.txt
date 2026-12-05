@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 cmake_minimum_required(VERSION 3.24)
-project(CyModelHub VERSION 0.1.4 LANGUAGES CXX)
+project(CyModelHub VERSION 0.1.5 LANGUAGES CXX)
 
 if(NOT WIN32 AND NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(FATAL_ERROR "CyModelHub targets Windows, Linux and macOS.")
@@ -12,6 +12,8 @@ endif()
 option(CYMODELHUB_BUILD_SERVICE "Build the local service, the MCP relay and the command line tool" ${PROJECT_IS_TOP_LEVEL})
 option(CYMODELHUB_BUILD_APP "Build the CyUI desktop application" ${PROJECT_IS_TOP_LEVEL})
 option(CYMODELHUB_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
+option(CYMODELHUB_CODE_MODE "Build embedded MCP JavaScript execution" ON)
+option(CYMODELHUB_INSIGHT "Build optional shared CyInsight tracing" OFF)
 if(CYMODELHUB_BUILD_TESTS AND NOT CYMODELHUB_BUILD_SERVICE)
     message(FATAL_ERROR "CYMODELHUB_BUILD_TESTS requires CYMODELHUB_BUILD_SERVICE.")
 endif()
@@ -58,13 +60,15 @@ if(CYMODELHUB_BUILD_SERVICE)
         set(CYMCP_BUILD_CHAT_APP OFF CACHE BOOL "" FORCE)
         set(CYMCP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
         set(CYMCP_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-        find_package(Git REQUIRED)
+        set(CYMCP_BUILD_CODE_MODE ${CYMODELHUB_CODE_MODE} CACHE BOOL "" FORCE)
+        set(CYMCP_ENABLE_INSIGHT ${CYMODELHUB_INSIGHT} CACHE BOOL "" FORCE)
         FetchContent_Declare(CyMCPSDK GIT_REPOSITORY https://github.com/MrMybal/CyMCPSDK.git
-            GIT_TAG e562c731a146d599e3404718ea8414bb5b96b66d
-            PATCH_COMMAND "${CMAKE_COMMAND}" "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
-                "-DPATCH_FILE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/CyMCPSDK-0.7.2-local-mcp.patch"
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/apply_sdk_patch.cmake")
+            # 0.8.0 plus the upstream fix for HTTP idle timeouts under parallel load.
+            GIT_TAG 721df76c33e49d7d7b05bb55dc388e2b2207184b)
         FetchContent_MakeAvailable(CyMCPSDK)
+    endif()
+    if(CYMODELHUB_CODE_MODE AND NOT TARGET CyMCP::CodeMode)
+        message(FATAL_ERROR "The supplied CyMCPSDK must provide CyMCP::CodeMode (CYMCP_BUILD_CODE_MODE=ON).")
     endif()
     # The service passes JSON values between this project and CyMCPSDK: both copies of
     # nlohmann/json must be the same release.
@@ -116,17 +120,24 @@ target_link_libraries(cymodelhub_client PUBLIC cymodelhub_json PRIVATE modelhub_
 cymodelhub_configure(cymodelhub_client)
 
 if(CYMODELHUB_BUILD_SERVICE)
+    add_library(modelhub_mcp STATIC src/mcp_gateway.cpp)
+    target_link_libraries(modelhub_mcp PUBLIC CyMCP::MCP modelhub_platform CyMCP::Insight)
+    if(CYMODELHUB_CODE_MODE)
+        target_link_libraries(modelhub_mcp PUBLIC CyMCP::CodeMode)
+    endif()
+    cymodelhub_configure(modelhub_mcp)
+
     add_library(modelhub_core STATIC src/model.cpp src/formats.cpp src/scanner.cpp src/catalog.cpp
         src/jobs.cpp src/install.cpp src/files.cpp src/package.cpp src/coordination.cpp src/installs.cpp
         src/service.cpp src/resident.cpp)
-    target_link_libraries(modelhub_core PUBLIC CyMCP::MCP modelhub_platform)
+    target_link_libraries(modelhub_core PUBLIC modelhub_mcp)
     cymodelhub_configure(modelhub_core)
 
     add_executable(CyModelHubService src/service_main.cpp)
     target_link_libraries(CyModelHubService PRIVATE modelhub_core)
 
     add_executable(CyModelHubMcp src/mcp_main.cpp)
-    target_link_libraries(CyModelHubMcp PRIVATE cymodelhub_client CyMCP::MCP modelhub_platform)
+    target_link_libraries(CyModelHubMcp PRIVATE cymodelhub_client modelhub_mcp)
 
     add_executable(CyModelHubCli src/cli_main.cpp)
     target_link_libraries(CyModelHubCli PRIVATE cymodelhub_client modelhub_platform)
@@ -134,6 +145,51 @@ if(CYMODELHUB_BUILD_SERVICE)
     foreach(target CyModelHubService CyModelHubMcp CyModelHubCli)
         cymodelhub_configure(${target})
     endforeach()
+    foreach(target CyModelHubService CyModelHubMcp)
+        cymcp_insight_application(${target})
+    endforeach()
+    if(CYMODELHUB_INSIGHT)
+        if(WIN32)
+            install(FILES $<TARGET_FILE:CyInsightLib::CyInsightLib> DESTINATION . COMPONENT Hub)
+        else()
+            install(FILES $<TARGET_FILE:CyInsightLib::CyInsightLib>
+                $<TARGET_SONAME_FILE:CyInsightLib::CyInsightLib> DESTINATION lib COMPONENT Hub)
+            foreach(target CyModelHubService CyModelHubMcp)
+                if(APPLE)
+                    set_property(TARGET ${target} APPEND PROPERTY INSTALL_RPATH "@loader_path/lib")
+                else()
+                    set_property(TARGET ${target} APPEND PROPERTY INSTALL_RPATH "$ORIGIN/lib")
+                endif()
+            endforeach()
+        endif()
+        install(FILES "${cymcpsdk_SOURCE_DIR}/third_party/cyinsightlib/LICENSE"
+            DESTINATION licenses RENAME CyInsightLib-MIT.txt COMPONENT Hub)
+    endif()
+    if(CYMODELHUB_CODE_MODE)
+        if(CYMCP_QUICKJS_SOURCE_DIR)
+            set(quickjs_notice "${CYMCP_QUICKJS_SOURCE_DIR}/LICENSE")
+        else()
+            FetchContent_GetProperties(cymcp_quickjs)
+            set(quickjs_notice "${cymcp_quickjs_SOURCE_DIR}/LICENSE")
+        endif()
+        install(FILES "${quickjs_notice}" DESTINATION licenses RENAME QuickJS-NG-MIT.txt COMPONENT Hub)
+    endif()
+    # Also ship readable references in a headless installation. Bodies are loaded on demand.
+    add_custom_target(CyModelHub_mcp_docs
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Documentation"
+                "$<TARGET_FILE_DIR:CyModelHubService>/Documentation"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:CyModelHubService>/docs"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/docs/API.md" "${CMAKE_CURRENT_SOURCE_DIR}/docs/AI.md" "${CMAKE_CURRENT_SOURCE_DIR}/docs/INTEGRATION.md"
+                "${CMAKE_CURRENT_SOURCE_DIR}/docs/INTEGRATION.fr.md" "$<TARGET_FILE_DIR:CyModelHubService>/docs"
+            VERBATIM)
+    foreach(target CyModelHubService CyModelHubMcp)
+        add_dependencies(${target} CyModelHub_mcp_docs)
+    endforeach()
+    install(DIRECTORY Documentation DESTINATION . COMPONENT Hub)
+    install(FILES "${cymcpsdk_SOURCE_DIR}/third_party/curl/COPYING"
+        DESTINATION licenses RENAME curl.txt COMPONENT Hub)
+    install(FILES docs/API.md docs/AI.md docs/MCP.md docs/MCP.fr.md docs/INTEGRATION.md docs/INTEGRATION.fr.md DESTINATION docs COMPONENT Hub)
     install(TARGETS CyModelHubService CyModelHubMcp CyModelHubCli RUNTIME DESTINATION . COMPONENT Hub)
 endif()
 
@@ -269,8 +325,17 @@ if(CYMODELHUB_BUILD_TESTS)
         add_test(NAME complete COMMAND modelhub_complete_tests)
         set_tests_properties(complete PROPERTIES TIMEOUT 180)
 
+        add_executable(modelhub_gateway_tests tests/gateway.cpp)
+        target_link_libraries(modelhub_gateway_tests PRIVATE modelhub_core)
+        target_include_directories(modelhub_gateway_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+        cymodelhub_configure(modelhub_gateway_tests)
+        add_dependencies(modelhub_gateway_tests CyModelHub_mcp_docs)
+        add_test(NAME gateway COMMAND modelhub_gateway_tests)
+        set_tests_properties(gateway PROPERTIES TIMEOUT 60)
+
         add_executable(modelhub_client_tests tests/client.cpp)
         target_link_libraries(modelhub_client_tests PRIVATE cymodelhub_client modelhub_platform CyMCP::MCP)
+        target_compile_definitions(modelhub_client_tests PRIVATE CYMODELHUB_TEST_CODE_MODE=$<BOOL:${CYMODELHUB_CODE_MODE}>)
         target_include_directories(modelhub_client_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
         cymodelhub_configure(modelhub_client_tests)
         add_dependencies(modelhub_client_tests CyModelHubService CyModelHubMcp)
@@ -290,8 +355,11 @@ if(CYMODELHUB_BUILD_TESTS)
                 "$<TARGET_FILE:modelhub_http_probe>")
             set_tests_properties(http PROPERTIES TIMEOUT 120)
             add_test(NAME mcp_access COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_access.py"
-                "$<TARGET_FILE:CyModelHubService>")
+                "$<TARGET_FILE:CyModelHubService>" "${CYMODELHUB_CODE_MODE}")
             set_tests_properties(mcp_access PROPERTIES TIMEOUT 60)
+            add_test(NAME mcp_gateway COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_gateway.py"
+                "$<TARGET_FILE:CyModelHubService>" "$<TARGET_FILE:CyModelHubMcp>" "${CYMODELHUB_CODE_MODE}" "${CYMODELHUB_INSIGHT}")
+            set_tests_properties(mcp_gateway PROPERTIES TIMEOUT 120)
             add_test(NAME download COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/download.py"
                 "$<TARGET_FILE:CyModelHubCli>" "$<TARGET_FILE:CyModelHubService>")
             set_tests_properties(download PROPERTIES TIMEOUT 180)

@@ -21,6 +21,10 @@ int main(int count, char** values) {
     if (count > 7) request.bearer = values[7];
     modelhub::Json outcome;
     const auto started = std::chrono::steady_clock::now();
+    if (count > 8) {
+        const auto cancel_at = started + std::chrono::milliseconds(std::atoi(values[8]));
+        request.cancelled = [cancel_at] { return std::chrono::steady_clock::now() >= cancel_at; };
+    }
     try {
         const auto response = modelhub::local_http(request);
         outcome = {{"status", response.status}, {"size", response.body.size()}};

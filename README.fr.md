@@ -14,7 +14,7 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Licence</sub><br><a href="LICENSE"><strong>GPL-3.0-only</strong></a><br><sub>bibliothèque cliente : <a href="LICENSE-MIT">MIT</a></sub></p>
-      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.1.4</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.1.5</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
       <p><sub>Plateforme vérifiée</sub><br><a href="https://github.com/MrMybal/CyModelHub/releases/latest">Téléchargements Windows / Linux x64</a></p>
     </td>
   </tr>
@@ -26,7 +26,7 @@
 applications.** Installez un modèle une fois ; chaque programme qui interroge CyModelHub le
 retrouve, au lieu de télécharger et de stocker sa propre copie.
 
-> **EN DÉVELOPPEMENT · 0.1.4** — compilé et testé sous Windows x64 et Ubuntu 24.04 x64 via WSL.
+> **EN DÉVELOPPEMENT · 0.1.5** — compilé et testé sous Windows x64 et Ubuntu 24.04 x64 via WSL.
 > Vérifications graphiques Linux sous Xvfb ; macOS non compilé. Voir les
 > [notes de version](VERSION.fr.md).
 
@@ -154,8 +154,11 @@ l’exige. Pour un client qui lance une commande, indiquez-lui `CyModelHubMcp` :
 { "mcpServers": { "cymodelhub": { "command": "/chemin/vers/CyModelHubMcp" } } }
 ```
 
-L'assistant dispose alors de `models_list`, `models_resolve`, `models_update`,
-`install_start`, `roots_add` et des autres [opérations](docs/API.md).
+L'assistant découvre les catégories et fonctions avec `cy_tools_search`, charge les
+schémas choisis avec `cy_tools_describe`, puis appelle `models.list`, `models.resolve`,
+`install.start` et les autres [opérations](docs/API.md) via `cy_tools_call`.
+Le [guide MCP](docs/MCP.fr.md) décrit le grep natif, Code Mode embarqué facultatif
+et la documentation à la demande. Les noms CLI/C++ gardent leurs soulignés.
 
 ## Ligne de commande
 
@@ -215,14 +218,14 @@ de votre session Windows. Vous pouvez désactiver ce comportement dans les **Ré
 
 ## Linux et téléchargements portables
 
-Toutes les distributions figurent dans la [release 0.1.4](https://github.com/MrMybal/CyModelHub/releases/tag/v0.1.4) :
+Toutes les distributions figurent dans la [release 0.1.5](https://github.com/MrMybal/CyModelHub/releases/tag/v0.1.5) :
 
 | Plateforme | Installateur | Archive portable |
 | --- | --- | --- |
-| Windows x64 | [.exe hors ligne](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-win-x64-setup.exe) | [ZIP portable](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-win-x64-portable.zip) |
-| Linux x64 (Ubuntu 24.04+) | [.run](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-linux-x64-setup.run) · [.deb](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-linux-x64.deb) | [ZIP portable](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-linux-x64-portable.zip) |
+| Windows x64 | [.exe hors ligne](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.5/CyModelHub-0.1.5-win-x64-setup.exe) | [ZIP portable](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.5/CyModelHub-0.1.5-win-x64-portable.zip) |
+| Linux x64 (Ubuntu 24.04+) | [.run](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.5/CyModelHub-0.1.5-linux-x64-setup.run) · [.deb](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.5/CyModelHub-0.1.5-linux-x64.deb) | [ZIP portable](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.5/CyModelHub-0.1.5-linux-x64-portable.zip) |
 
-Installer le paquet avec `sudo apt install ./CyModelHub-0.1.4-linux-x64.deb`.
+Installer le paquet avec `sudo apt install ./CyModelHub-0.1.5-linux-x64.deb`.
 Aucun dépôt APT éditeur n’est ajouté. Les binaires Linux nécessitent glibc 2.39+,
 libstdc++ GCC 13+, libcurl et un affichage de bureau ; les autres distributions ne sont pas vérifiées.
 
@@ -285,7 +288,10 @@ La notice du lecteur hors ligne se trouve dans `Documentation/DocData/`.
 | [Dear ImGui](https://github.com/ocornut/imgui) | [MIT](https://github.com/ocornut/imgui/blob/master/LICENSE.txt) | Interface en mode immédiat et intégration SDL3 |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | [OFL-1.1](https://github.com/JetBrains/JetBrainsMono/blob/master/OFL.txt) | Police à chasse fixe fournie par CyUI |
 | [SDL3](https://github.com/libsdl-org/SDL) | [Zlib](https://github.com/libsdl-org/SDL/blob/683181b47cfabd293e3ea409f838915b8297a4fd/LICENSE.txt) | Fenêtre, entrées et rendu de l’application |
-| [CyMCPSDK](https://github.com/MrMybal/CyMCPSDK) | [MIT](https://github.com/MrMybal/CyMCPSDK/blob/e562c731a146d599e3404718ea8414bb5b96b66d/LICENSE) | Serveur HTTP local, téléchargements et MCP du service |
+| [CyMCPSDK 0.8.0](https://github.com/MrMybal/CyMCPSDK) | [MIT](https://github.com/MrMybal/CyMCPSDK/blob/721df76c33e49d7d7b05bb55dc388e2b2207184b/LICENSE) | HTTP local, téléchargements, découverte MCP, grep natif et Code Mode facultatif |
+| [QuickJS-NG 0.18.0](https://github.com/quickjs-ng/quickjs) | MIT | Interpréteur embarqué facultatif pour Code Mode |
+| [libcurl](https://curl.se/) | curl | Client HTTP et téléchargements du SDK |
+| [CyInsightLib 0.1.1](https://github.com/MrMybal/CyInsightLib) | MIT | Runtime partagé facultatif de traces |
 | [nlohmann/json](https://github.com/nlohmann/json) | [MIT](third_party/nlohmann/LICENSE.MIT) | Types JSON et sérialisation ; copie dans `third_party/nlohmann` |
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib) | [MIT](https://github.com/yhirose/cpp-httplib/blob/master/LICENSE) | Serveur HTTP local du service, via CyMCPSDK |
 | [PicoSHA2](https://github.com/okdshin/PicoSHA2) | [MIT](https://github.com/okdshin/PicoSHA2/blob/master/LICENSE) | Vérification SHA-256 |

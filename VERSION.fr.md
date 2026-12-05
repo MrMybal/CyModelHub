@@ -2,6 +2,17 @@
 
 [English](VERSION.md)
 
+## 0.1.5 — Découverte MCP et Code Mode embarqué
+
+- Activer par défaut Code Mode embarqué et l’index documentaire à la demande, sur HTTP et stdio.
+- Passer à CyMCPSDK 0.8.0 avec son correctif HTTP sous charge parallèle et retirer l’ancien correctif local.
+- Découvrir les catégories et comptes de fonctions, charger les schémas choisis et filtrer les résultats conservés avec le grep natif paginé.
+- Composer les appels d’API dans QuickJS-NG, dans le processus hôte, avec les droits, schémas et annulations coopératives d’origine.
+- Exposer le guide IA et les références API/intégration comme ressources lisibles différées, ainsi que le lien vers le manuel CyDoc complet.
+- Conserver les désactivations explicites et la compilation sans Code Mode. Le client MIT reste autonome.
+- Proposer les traces CyInsightLib partagées en option, avec des noms statiques et sans arguments, scripts, liens documentaires ni résultats.
+- Compiler, tester et empaqueter cette mise à jour localement sous Windows x64 et Ubuntu 24.04 x64 via WSL ; vérifier le démarrage Linux sous Xvfb, sans workflow GitHub Actions.
+
 ## 0.1.4 — Windows, Linux et distributions portables
 
 Correction du paquetage (29 novembre 2026) : le dossier personnel proposé est désormais

@@ -14,7 +14,7 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>License</sub><br><a href="LICENSE"><strong>GPL-3.0-only</strong></a><br><sub>client library: <a href="LICENSE-MIT">MIT</a></sub></p>
-      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.1.4</strong></a><br><strong>IN DEVELOPMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.1.5</strong></a><br><strong>IN DEVELOPMENT</strong></p>
       <p><sub>Verified platform</sub><br><a href="https://github.com/MrMybal/CyModelHub/releases/latest">Windows / Linux x64 downloads</a></p>
     </td>
   </tr>
@@ -26,7 +26,7 @@
 Install a model once; every program that asks CyModelHub finds it, instead of downloading
 and storing its own copy.
 
-> **IN DEVELOPMENT · 0.1.4** — built and tested on Windows x64 and Ubuntu 24.04 x64 under WSL.
+> **IN DEVELOPMENT · 0.1.5** — built and tested on Windows x64 and Ubuntu 24.04 x64 under WSL.
 > Linux desktop checks use Xvfb. macOS has not been built. See the [release notes](VERSION.md).
 
 [![The model list with categories, and the record of the selected model](docs/screenshots/models.png)](docs/screenshots/models.png)
@@ -143,8 +143,11 @@ requires one. For a client that launches a command, point it at `CyModelHubMcp`:
 { "mcpServers": { "cymodelhub": { "command": "/path/to/CyModelHubMcp" } } }
 ```
 
-The assistant then has `models_list`, `models_resolve`, `models_update`, `install_start`,
-`roots_add` and the other [operations](docs/API.md).
+The assistant discovers categories and functions with `cy_tools_search`, loads selected
+schemas with `cy_tools_describe`, then invokes `models.list`, `models.resolve`,
+`install.start` and the other [operations](docs/API.md) through `cy_tools_call`.
+Native result grep, optional embedded Code Mode and documentation are described in
+[MCP integration](docs/MCP.md). CLI/C++ operation names retain underscores.
 
 ## Command line
 
@@ -202,14 +205,14 @@ to Windows. You can turn this off in **Settings**.
 
 ## Linux and portable downloads
 
-All distributions are available in [release 0.1.4](https://github.com/MrMybal/CyModelHub/releases/tag/v0.1.4):
+All distributions are available in [release 0.1.5](https://github.com/MrMybal/CyModelHub/releases/tag/v0.1.5):
 
 | Platform | Installer | Portable archive |
 | --- | --- | --- |
-| Windows x64 | [Offline .exe](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-win-x64-setup.exe) | [Portable ZIP](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-win-x64-portable.zip) |
-| Linux x64 (Ubuntu 24.04+) | [.run](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-linux-x64-setup.run) · [.deb](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-linux-x64.deb) | [Portable ZIP](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.4/CyModelHub-0.1.4-linux-x64-portable.zip) |
+| Windows x64 | [Offline .exe](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.5/CyModelHub-0.1.5-win-x64-setup.exe) | [Portable ZIP](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.5/CyModelHub-0.1.5-win-x64-portable.zip) |
+| Linux x64 (Ubuntu 24.04+) | [.run](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.5/CyModelHub-0.1.5-linux-x64-setup.run) · [.deb](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.5/CyModelHub-0.1.5-linux-x64.deb) | [Portable ZIP](https://github.com/MrMybal/CyModelHub/releases/download/v0.1.5/CyModelHub-0.1.5-linux-x64-portable.zip) |
 
-Install the Debian package with `sudo apt install ./CyModelHub-0.1.4-linux-x64.deb`.
+Install the Debian package with `sudo apt install ./CyModelHub-0.1.5-linux-x64.deb`.
 No publisher APT repository is added. Linux builds require glibc 2.39+, libstdc++ from GCC 13+,
 libcurl and a desktop display; other distributions are unverified.
 
@@ -270,9 +273,12 @@ its own notice in `Documentation/DocData/`.
 | [Dear ImGui](https://github.com/ocornut/imgui) | [MIT](https://github.com/ocornut/imgui/blob/master/LICENSE.txt) | Immediate-mode UI and SDL3 backends |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | [OFL-1.1](https://github.com/JetBrains/JetBrainsMono/blob/master/OFL.txt) | Monospaced font supplied by CyUI |
 | [SDL3](https://github.com/libsdl-org/SDL) | [Zlib](https://github.com/libsdl-org/SDL/blob/683181b47cfabd293e3ea409f838915b8297a4fd/LICENSE.txt) | Desktop window, input and rendering |
-| [CyMCPSDK](https://github.com/MrMybal/CyMCPSDK) | [MIT](https://github.com/MrMybal/CyMCPSDK/blob/e562c731a146d599e3404718ea8414bb5b96b66d/LICENSE) | Local HTTP server, downloads and MCP transport of the service |
+| [CyMCPSDK 0.8.0](https://github.com/MrMybal/CyMCPSDK) | [MIT](https://github.com/MrMybal/CyMCPSDK/blob/721df76c33e49d7d7b05bb55dc388e2b2207184b/LICENSE) | Local HTTP, downloads, MCP discovery, native grep and optional Code Mode |
+| [QuickJS-NG 0.18.0](https://github.com/quickjs-ng/quickjs) | MIT | Optional embedded Code Mode interpreter |
+| [CyInsightLib 0.1.1](https://github.com/MrMybal/CyInsightLib) | MIT | Optional shared tracing runtime |
 | [nlohmann/json](https://github.com/nlohmann/json) | [MIT](third_party/nlohmann/LICENSE.MIT) | JSON types and serialization; copy in `third_party/nlohmann` |
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib) | [MIT](https://github.com/yhirose/cpp-httplib/blob/master/LICENSE) | Local HTTP server of the service, via CyMCPSDK |
+| [libcurl](https://curl.se/) | curl | SDK HTTP client and downloads |
 | [PicoSHA2](https://github.com/okdshin/PicoSHA2) | [MIT](https://github.com/okdshin/PicoSHA2/blob/master/LICENSE) | SHA-256 verification |
 | [CyDoc 0.2.0](https://github.com/MrMybal/CyDoc/tree/9837f81) | [MIT](Documentation/DocData/CyDoc.LICENSE.txt) | Offline documentation generator and reader |
 | [CyInstaller](https://github.com/MrMybal/CyInstaller) | [MIT](.cyinstaller/CyInstaller-MIT.txt) | Windows/Linux setup and GitHub updates |

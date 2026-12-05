@@ -277,6 +277,23 @@ unpacks. CyModelHub does not unpack them: for these models the application downl
 unpacks as it does today, then registers the folder (`models_register`). Other applications
 then find it with `models_check`.
 
+## MCP discovery and composition
+
+HTTP `/mcp` and `CyModelHubMcp` stdio expose ToolGateway, or optional CodeModeGateway.
+Search categories/functions with `cy_tools_search`, load only the schema you need
+with `cy_tools_describe`, then invoke through `cy_tools_call`. The first underscore
+becomes a dot in MCP names (`models_check` → `models.check`); C++/HTTP `/v1`/CLI
+names and schemas stay unchanged. Catalogue calls in the relay use this client library.
+Administrative access-profile/shutdown operations remain private to the application API.
+
+Native grep retains a command's result for contextual, paginated reads without
+replaying the command. Code Mode composes calls inside the host process. The optional
+documentation index advertises links and explicitly registered readable resources.
+Code Mode and the documentation index are enabled by default and can be disabled
+explicitly in the gateway configuration. See [MCP configuration and examples](MCP.md).
+`Client::invoke(name,args,cancelled)` accepts an optional cancellation callback;
+stopping the wait does not roll back an accepted mutation or cancel a shared job.
+
 ## Credentials
 
 - `token` (for gated downloads) is sent to the origin of the address it was given for, and to

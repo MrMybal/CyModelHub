@@ -2,6 +2,16 @@
 
 # Changelog
 
+## [0.1.5] - 2026-12-05
+<!-- cyinstaller: severity=recommended -->
+
+- Enable embedded Code Mode and the on-demand documentation index by default for HTTP and stdio MCP clients.
+- Integrate CyMCPSDK 0.8.0: category discovery, targeted schemas, native result grep with context and retained-result pagination.
+- Compose API calls in-process with QuickJS-NG; preserve access profiles, schemas, cancellation and private resource ownership.
+- Ship lazy readable AI/API/integration references and the complete bilingual CyDoc manual.
+- Keep explicit opt-outs, optional CyInsightLib tracing and a self-contained MIT client.
+- Refresh the verified CyInstaller engine pin to 0.1.1 and build Windows/Linux packages locally without GitHub Actions.
+
 ## [0.1.4] - 2026-11-28
 <!-- cyinstaller: severity=recommended -->
 

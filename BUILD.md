@@ -11,18 +11,22 @@ Pour compiler sans réseau, indiquez des copies locales / To build offline, poin
 checkouts: `-DFETCHCONTENT_SOURCE_DIR_CYMCPSDK=...`, `-DFETCHCONTENT_SOURCE_DIR_CYUI=...`,
 `-DFETCHCONTENT_SOURCE_DIR_SDL3=...`.
 
-La compilation depuis les sources épinglées de CyMCPSDK 0.7.2 applique le correctif
-MCP dans `cmake/CyMCPSDK-0.7.2-local-mcp.patch`. Pour un export local du SDK
-0.7.2, appliquez le même correctif dans la copie avant de la passer à CMake.
-When CMake fetches the pinned CyMCPSDK 0.7.2 sources, it applies the MCP patch
-in `cmake/CyMCPSDK-0.7.2-local-mcp.patch`. Apply the same patch to a local
-0.7.2 source export before passing it to CMake.
+CyMCPSDK 0.8.0 est épinglé à `721df76` (version publiée et correctif HTTP sous
+charge parallèle), sans correctif local. Depuis 0.7.4, le SDK demande les fichiers
+de développement libcurl : fournissez `CURL_ROOT`/`CMAKE_PREFIX_PATH`, ou
+`-CurlRoot` au script Windows. La copie de nlohmann/json reste compatible.
+CyMCPSDK 0.8.0 is pinned at `721df76` (release plus upstream HTTP parallel-load
+fix), without a local patch. The SDK now requires libcurl development files:
+provide `CURL_ROOT`/`CMAKE_PREFIX_PATH`, or `-CurlRoot` to the Windows script.
+The bundled nlohmann/json remains compatible.
 
 | Option | Défaut / Default | |
 | --- | --- | --- |
 | `CYMODELHUB_BUILD_SERVICE` | ON | Service, relais MCP, CLI / service, MCP relay, CLI |
 | `CYMODELHUB_BUILD_APP` | ON | Application de bureau / desktop application (CyUI, SDL3) |
 | `CYMODELHUB_BUILD_TESTS` | ON | Tests |
+| `CYMODELHUB_CODE_MODE` | ON | QuickJS-NG embarqué / embedded; active `CYMCP_BUILD_CODE_MODE=ON` |
+| `CYMODELHUB_INSIGHT` | OFF | Traces partagées CyInsightLib 0.1.1 / shared tracing |
 
 Intégré par `add_subdirectory`, seul le client `CyModelHub::Client` est compilé : il ne
 télécharge rien et ne dépend d'aucun autre projet (bibliothèque standard, système, et la copie
@@ -47,7 +51,30 @@ pass a local copy of that revision with `-CyUIRoot`.
 ```powershell
 ./scripts/build.ps1            # build/release, puis les tests / then the tests
 ./scripts/build.ps1 -NoApp     # sans l'application / without the desktop application
+./scripts/build.ps1 -NoApp -CodeMode -Insight -BuildDir build/code-mode -CurlRoot C:/deps/curl
 ```
+
+Le script lance CTest avec quatre tâches parallèles (`-TestJobs N`).
+`-SkipTestRun` compile les tests sans les lancer ; `-NoTests` ne les compile pas.
+`-QuickJSRoot` fournit QuickJS-NG 0.18.0 hors ligne ; `-CyInsightRoot` fournit
+CyInsightLib. Les surcharges CMake correspondantes sont
+`CYMCP_QUICKJS_SOURCE_DIR` et `FETCHCONTENT_SOURCE_DIR_CYINSIGHTLIB`.
+QuickJS requiert aussi C11. Code Mode est activé par défaut ; pour compiler sans,
+passez `-CodeMode:$false`.
+Les options à l'exécution et les exemples sont dans [MCP.fr.md](docs/MCP.fr.md).
+
+The script runs CTest with four parallel jobs (`-TestJobs N`). `-SkipTestRun`
+builds tests without running them; `-NoTests` omits their build. `-QuickJSRoot`
+supplies offline QuickJS-NG 0.18.0; `-CyInsightRoot` supplies CyInsightLib.
+The corresponding CMake overrides are `CYMCP_QUICKJS_SOURCE_DIR` and
+`FETCHCONTENT_SOURCE_DIR_CYINSIGHTLIB`. QuickJS also needs C11. Code Mode is enabled by default; pass `-CodeMode:$false`
+to build without that module. See [MCP.md](docs/MCP.md) for runtime configuration.
+
+CyMCPSDK Core/CodeMode sont portables sur Android ; le service et l'application
+de bureau CyModelHub ne sont pas portés sur Android. Aucun moteur JavaScript
+externe n'est ajouté aux plateformes existantes.
+CyMCPSDK Core/CodeMode are portable to Android; the CyModelHub service and
+desktop application are not Android targets. No external JavaScript runtime is added.
 
 Pour installer la version de bureau dans `stage`, utilisez le CMake livré avec Visual Studio.
 To install the desktop build in `stage`, use the CMake shipped with Visual Studio.
@@ -68,9 +95,9 @@ The reader and its assets ship together in `stage/Documentation/`.
 [Open the manual](Documentation/Documentation.html#/en/overview) ·
 [Build the manual](.CyDocBuild/README.md)
 
-Les moteurs CyInstaller 0.1.0 officiels et leurs SHA-256 sont épinglés dans
+Les moteurs CyInstaller 0.1.1 officiels et leurs SHA-256 sont épinglés dans
 `.cyinstaller/engine.json`. Téléchargez et vérifiez avant de les exécuter :
-The official CyInstaller 0.1.0 engines and SHA-256 values are pinned in
+The official CyInstaller 0.1.1 engines and SHA-256 values are pinned in
 `.cyinstaller/engine.json`. Download and verify before execution:
 
 ```powershell
@@ -123,7 +150,7 @@ Compilé et testé sous Ubuntu 24.04 x64 via WSL, avec GCC 13.3 et CMake 3.28.
 Les captures graphiques sont vérifiées sous Xvfb ; autres distributions non vérifiées.
 Built and tested on Ubuntu 24.04 x64 under WSL, with GCC 13.3 and CMake 3.28.
 Desktop captures are checked under Xvfb; other distributions are unverified.
-The local 0.1.4 Linux build reuses the compatible SDL 3.4.16 static build supplied by the
+The local 0.1.5 Linux build reuses the compatible SDL 3.4.16 static build supplied by the
 local CyInstaller build, through `SDL3_DIR`. The Windows build uses the pinned SDL source.
 
 ```bash
@@ -192,6 +219,8 @@ ctest --test-dir build --output-on-failure --no-tests=error
 | `installs` | Installations partagées avec le vrai service et un serveur local : demandes simultanées, annulation d'un seul demandeur, réponse perdue, redémarrage, service tué en plein téléchargement, modèles complets interrompus, endommagés et complétés. / Shared installations with the real service and a local server: simultaneous requests, one requester giving up, a lost answer, a restart, a service killed mid-download, complete models interrupted, damaged and completed. |
 | `retry` | Ce que le client renvoie quand une réponse est perdue : les lectures et les demandes à clé, jamais une écriture sans clé. / What the client sends again when an answer is lost: reads and keyed requests, never a write without a key. |
 | `download` | Installation contre un serveur HTTP local (redirection, reprise, SHA-256). Aucun accès Internet. / Installation against a local HTTP server (redirect, resume, SHA-256). No Internet access. |
+| `gateway` | Catégories, schémas, droits, annulation, grep paginé sans rejeu, ressources privées, documentation différée et chaînes Code Mode optionnelles. / Categories, schemas, policies, cancellation, retained grep pages, private resources, lazy documents and optional Code Mode chains. |
+| `mcp_gateway` | Vérification HTTP/stdio des modes disponibles, documentation et confidentialité des captures CyInsight. / HTTP/stdio runtime modes, documentation and CyInsight capture privacy. |
 
 Les tests redirigent tous les dépôts de modèles connus vers un dossier temporaire : ils ne
 lisent jamais vos modèles. / The tests redirect every well-known model store to a temporary

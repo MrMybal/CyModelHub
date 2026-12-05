@@ -29,7 +29,15 @@ int Resident::start(int preferred_port) {
     if (token_.size() < 32) token_ = cymcp::random_token();
 
     mcp_registry_ = make_registry(hub_, true);
-    mcp_ = std::make_unique<cymcp::McpServer>(*mcp_registry_, "CyModelHub");
+    gateway_ = std::make_unique<McpGateway>(mcp_registry_, hub_->data_directory,
+        cymcp::Policy([hub = hub_](const cymcp::CallContext& context, const std::string&, const Json&) {
+            const auto access = cymcp::local_access_settings(hub->mcp_access.load());
+            return hub->mcp_enabled && (!access.require_token || context.principal == "authenticated-local")
+                ? cymcp::Decision::allow : cymcp::Decision::deny;
+        }));
+    cymcp::McpServerOptions mcp_options;
+    mcp_options.resources = gateway_->resources();
+    mcp_ = std::make_unique<cymcp::McpServer>(gateway_->tools(), "CyModelHub", mcp_options);
     const auto app_endpoint = [this](const Json& request, const cymcp::CallContext& context) {
         return cymcp::dispatch_app(*registry_, request, context);
     };
@@ -63,6 +71,7 @@ void Resident::stop() {
     http_.reset();
     port_reservation_.reset();
     mcp_.reset();
+    gateway_.reset();
     mcp_registry_.reset();
     try {
         write_descriptor(false);

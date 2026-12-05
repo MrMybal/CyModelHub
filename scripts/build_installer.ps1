@@ -5,6 +5,7 @@ param(
     [string]$Engine = '',
     [string]$Previous = '',
     [string]$Output = '',
+    [string]$BuildDir = 'build/release',
     [string]$SDKRoot = '',
     [string]$CyUIRoot = '',
     [switch]$SkipBuild,
@@ -24,14 +25,14 @@ $Engine = (Resolve-Path -LiteralPath $Engine).Path
 if (!(Test-Path -LiteralPath (Join-Path (Split-Path -Parent $Engine) 'cyinstall-ui.exe') -PathType Leaf)) {
     throw 'The matching cyinstall-ui.exe must be next to cyinstall.exe.'
 }
-$build = Join-Path $root 'build\release'
+$build = if ([IO.Path]::IsPathRooted($BuildDir)) { $BuildDir } else { Join-Path $root $BuildDir }
 if (!$SkipBuild) {
     $servicePath = Join-Path $build 'CyModelHubService.exe'
     if (Get-Process CyModelHubService -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $servicePath }) {
         & (Join-Path $build 'CyModelHubCli.exe') stop-for-update
         if ($LASTEXITCODE -ne 0) { throw 'Stop the active workspace service before building the installer.' }
     }
-    & (Join-Path $PSScriptRoot 'build.ps1') -SDKRoot $SDKRoot -CyUIRoot $CyUIRoot
+    & (Join-Path $PSScriptRoot 'build.ps1') -BuildDir $BuildDir -SDKRoot $SDKRoot -CyUIRoot $CyUIRoot
 }
 
 $service = Join-Path $build 'CyModelHubService.exe'

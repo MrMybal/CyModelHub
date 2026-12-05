@@ -7,7 +7,7 @@ parent: overview
 order: 40
 previous: install#progress
 next: troubleshoot#service
-revision: 4
+revision: 6
 # SPDX-License-Identifier: GPL-3.0-only
 ---
 
@@ -214,6 +214,25 @@ whether a token is required. For manual setup, use **Copy the MCP configuration*
 Keep the copied configuration private when it includes a token. A stdio client
 can launch the installed `CyModelHubMcp` executable. Its commands respect the
 selected catalogue permissions.
+
+Assistants discover functions with `cy_tools_search`, load a selected schema with
+`cy_tools_describe`, then call it through `cy_tools_call`. Search with
+`{"view":"categories"}` to see category counts, or
+`{"category":"models","query":"list"}` to narrow the results. MCP names use
+dots, such as `models.list`; the CLI and C++ API keep `models_list`.
+
+For large command results, pass `grep` with literal text, a match limit and context
+lines. Continue reading the retained result with `cy_resources_grep` and the returned
+URI/cursor. The command runs once, even when several pages are read.
+
+The documentation index and embedded Code Mode are enabled by default. Advanced
+integrations can configure or disable them in
+`mcp-gateway.json` in the data folder. The index is discovered with
+`cy_tools_search` and `view:"documentation"`; only entries marked `readable` can
+be read through MCP. Code Mode requires a build that includes the optional module,
+then exposes `cy_tools_execute` to compose calls and return selected values.
+Both features retain the selected access profile. A build without the optional
+Code Mode module retains discovery, grep and the documentation index.
 
 Other languages can send JSON to `POST <url>/v1` with `Content-Type: application/json`
 and `Authorization: Bearer <token>`. The loopback URL and token are in your data folder's

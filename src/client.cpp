@@ -210,9 +210,10 @@ struct Client::Impl {
     }
 
     // `again`: sending the request a second time cannot repeat an effect.
-    Json post(const Json& body, bool again) {
+    Json post(const Json& body, bool again, const std::function<bool()>& cancelled = {}) {
         // A restarted service changes its address or token: reconnect once, then give up.
         for (int attempt = 0;; ++attempt) {
+            if (cancelled && cancelled()) throw Error("Cancelled", "The local request was cancelled");
             modelhub::LocalRequest request;
             {
                 std::lock_guard lock(mutex);
@@ -225,6 +226,7 @@ struct Client::Impl {
             request.body = body.dump(-1, ' ', false, Json::error_handler_t::replace);
             request.timeout = options.request_timeout;
             request.max_response_bytes = std::size_t{256} * 1024 * 1024;
+            request.cancelled = cancelled;
             modelhub::LocalResponse response;
             try {
                 response = modelhub::local_http(request);
@@ -282,9 +284,9 @@ std::string Client::endpoint() const {
     return impl_->url;
 }
 
-Json Client::invoke(const std::string& operation, const Json& arguments) {
+Json Client::invoke(const std::string& operation, const Json& arguments, std::function<bool()> cancelled) {
     return impl_->post({{"method", "invoke"}, {"name", operation}, {"arguments", arguments}},
-                       repeatable(operation, arguments));
+                       repeatable(operation, arguments), cancelled);
 }
 
 Json Client::describe() { return impl_->post({{"method", "describe"}}, true); }
